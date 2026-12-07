@@ -1,0 +1,57 @@
+{
+  "cases": [
+    {
+      "id": "HIST-1.newest-first-capped",
+      "rules": ["HIST-1", "HIST-3"],
+      "config": {"history_per_slot": 3},
+      "steps": [
+        {"do": "select", "text": "a"}, {"do": "store", "slot": 2},
+        {"do": "select", "text": "b"}, {"do": "store", "slot": 2},
+        {"do": "select", "text": "c"}, {"do": "store", "slot": 2},
+        {"do": "select", "text": "d"}, {"do": "store", "slot": 2}
+      ],
+      "expect": {"history": {"2": ["d", "c", "b"], "3": []}}
+    },
+    {
+      "id": "HIST-2.repeat-moves-to-top",
+      "rules": ["HIST-2", "ASSIGN-2"],
+      "steps": [
+        {"do": "assign", "slot": 3, "text": "hello"},
+        {"do": "assign", "slot": 3, "text": "second"},
+        {"do": "restore", "slot": 3, "index": 1}
+      ],
+      "expect": {"slots": {"3": "hello"}, "origins": {"3": "restored"}, "history": {"3": ["hello", "second"]}}
+    },
+    {
+      "id": "ASSIGN-1.assigned-then-overwritten",
+      "rules": ["ASSIGN-1", "SLOT-2"],
+      "steps": [
+        {"do": "assign", "slot": 4, "text": "typed in the window", "expect": {"type": "STORE", "captured": "assigned"}},
+        {"do": "select", "text": "new copy"},
+        {"do": "store", "slot": 4}
+      ],
+      "expect": {"slots": {"4": "new copy"}, "origins": {"4": "selection"},
+                 "history": {"4": ["new copy", "typed in the window"]}}
+    },
+    {
+      "id": "PRESET-1.launch-values-reapplied",
+      "rules": ["PRESET-1", "PRESET-2"],
+      "steps": [
+        {"do": "launch", "presets": {"0": "me@example.com"}},
+        {"do": "select", "text": "temporary"},
+        {"do": "store", "slot": 0},
+        {"do": "launch", "presets": {"0": "me@example.com"}}
+      ],
+      "expect": {"slots": {"0": "me@example.com"}, "origins": {"0": "preset"}}
+    },
+    {
+      "id": "CLEAR-1.clear-keeps-history",
+      "rules": ["CLEAR-1"],
+      "steps": [
+        {"do": "assign", "slot": 1, "text": "x"},
+        {"do": "clear", "slot": 1}
+      ],
+      "expect": {"slots": {"1": null}, "history": {"1": ["x"]}}
+    }
+  ]
+}

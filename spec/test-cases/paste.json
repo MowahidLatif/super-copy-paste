@@ -1,0 +1,74 @@
+{
+  "cases": [
+    {
+      "id": "PASTE-7.rich-clipboard-restored",
+      "rules": ["PASTE-3", "PASTE-4", "PASTE-7"],
+      "steps": [
+        {"do": "assign", "slot": 1, "text": "first"},
+        {"do": "copy_rich", "text": "ORIGINAL", "extra": ["text/html", "image/png"]},
+        {"do": "paste", "slot": 1, "expect": {"type": "PASTE", "status": "success"}}
+      ],
+      "expect": {"pasted": ["first"], "clipboard": "ORIGINAL",
+                 "clipboard_formats": ["image/png", "text/html", "text/plain"]}
+    },
+    {
+      "id": "PASTE-7.six-in-order",
+      "rules": ["PASTE-7", "SLOT-2"],
+      "steps": [
+        {"do": "select", "text": "item 1"}, {"do": "store", "slot": 1},
+        {"do": "select", "text": "item 2"}, {"do": "store", "slot": 2},
+        {"do": "select", "text": "item 3"}, {"do": "store", "slot": 3},
+        {"do": "select", "text": "item 4"}, {"do": "store", "slot": 4},
+        {"do": "select", "text": "item 5"}, {"do": "store", "slot": 5},
+        {"do": "select", "text": "item 6"}, {"do": "store", "slot": 6},
+        {"do": "copy", "text": "keep me"},
+        {"do": "paste", "slot": 1}, {"do": "paste", "slot": 2}, {"do": "paste", "slot": 3},
+        {"do": "paste", "slot": 4}, {"do": "paste", "slot": 5}, {"do": "paste", "slot": 6}
+      ],
+      "expect": {"pasted": ["item 1", "item 2", "item 3", "item 4", "item 5", "item 6"], "clipboard": "keep me"}
+    },
+    {
+      "id": "PASTE-1.empty-slot",
+      "rules": ["PASTE-1"],
+      "steps": [
+        {"do": "copy", "text": "untouched"},
+        {"do": "paste", "slot": 7, "expect": {"type": "ERROR", "errorCode": "slot_empty"}}
+      ],
+      "expect": {"pasted": [], "clipboard": "untouched"}
+    },
+    {
+      "id": "PASTE-2.secure-input-blocks",
+      "rules": ["PASTE-2"],
+      "steps": [
+        {"do": "assign", "slot": 0, "text": "pw"},
+        {"do": "secure_input", "on": true},
+        {"do": "paste", "slot": 0, "expect": {"type": "ERROR", "errorCode": "secure_input_blocked"}}
+      ],
+      "expect": {"pasted": []}
+    },
+    {
+      "id": "PASTE-6.key-failure-restores-at-once",
+      "rules": ["PASTE-6"],
+      "steps": [
+        {"do": "assign", "slot": 0, "text": "slot"},
+        {"do": "copy", "text": "mine"},
+        {"do": "keys_fail", "on": true},
+        {"do": "paste", "slot": 0, "expect": {"type": "ERROR", "errorCode": "paste_injection_failed"}}
+      ],
+      "expect": {"clipboard": "mine", "pasted": []}
+    },
+    {
+      "id": "PASTE-7.new-copy-during-paste-is-kept",
+      "rules": ["PASTE-7"],
+      "steps": [
+        {"do": "assign", "slot": 0, "text": "slot"},
+        {"do": "copy", "text": "old"},
+        {"do": "copy_during_paste", "text": "user copied something new"},
+        {"do": "paste", "slot": 0, "expect": {"type": "PASTE"}}
+      ],
+      "expect": {"clipboard": "user copied something new",
+                 "events": [{"type": "STORE"}, {"type": "ERROR", "errorCode": "restore_skipped_clipboard_changed"},
+                            {"type": "PASTE"}]}
+    }
+  ]
+}

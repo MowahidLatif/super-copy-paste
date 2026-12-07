@@ -1,0 +1,124 @@
+# XcodeGen project: run `xcodegen generate` in this folder to create SuperCopyPaste.xcodeproj
+# (the .xcodeproj is generated, not committed). Install: `brew install xcodegen`.
+#
+# Two app targets share macos/Shared/:
+#   SuperCopyPaste-Direct    website download, notarized, Accessibility, Sparkle, license keys
+#   SuperCopyPaste-AppStore  Mac App Store, sandboxed, System Events automation, StoreKit
+# See ../spec/platforms/macos.md for every difference.
+
+name: SuperCopyPaste
+options:
+  bundleIdPrefix: com.supercopypaste          # placeholder: change to your reverse domain
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""                      # your Apple Developer Team ID
+    ENABLE_HARDENED_RUNTIME: YES
+    CODE_SIGN_STYLE: Automatic
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: "2.6.0"
+
+targets:
+  SuperCopyPaste-Direct:
+    type: application
+    platform: macOS
+    sources:
+      - path: Shared
+        excludes: ["**/*.md"]
+      - path: Direct
+        excludes: ["**/*.md"]
+    dependencies:
+      - package: Sparkle
+    settings:
+      base:
+        PRODUCT_NAME: SuperCopyPaste
+        PRODUCT_BUNDLE_IDENTIFIER: com.supercopypaste.mac
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: DIRECT
+    info:
+      path: Direct/Info.plist
+      properties:
+        CFBundleDisplayName: SuperCopyPaste
+        LSUIElement: true                     # menu bar app, no Dock icon (MAC-1)
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHumanReadableCopyright: "© 2026 SuperCopyPaste"
+        CFBundleURLTypes:                     # supercopypaste://activate?key=… (LIC-8)
+          - CFBundleURLName: com.supercopypaste.mac.activate
+            CFBundleURLSchemes: [supercopypaste]
+        SUFeedURL: "https://example.com/supercopypaste/appcast.xml"   # Sparkle feed (placeholder)
+        SUPublicEDKey: ""                     # Sparkle EdDSA public key
+    entitlements:
+      path: Direct/Direct.entitlements
+      properties:
+        com.apple.security.app-sandbox: false
+        com.apple.security.automation.apple-events: false
+
+  SuperCopyPaste-AppStore:
+    type: application
+    platform: macOS
+    sources:
+      - path: Shared
+        excludes: ["**/*.md"]
+      - path: AppStore
+        excludes: ["**/*.md"]
+    settings:
+      base:
+        PRODUCT_NAME: SuperCopyPaste
+        PRODUCT_BUNDLE_IDENTIFIER: com.supercopypaste.mac.appstore
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: APPSTORE
+    info:
+      path: AppStore/Info.plist
+      properties:
+        CFBundleDisplayName: SuperCopyPaste
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHumanReadableCopyright: "© 2026 SuperCopyPaste"
+        NSAppleEventsUsageDescription: >-
+          SuperCopyPaste uses System Events to press ⌘C and ⌘V for you, so the slot you
+          choose with a hotkey is copied or pasted into the app you're using.
+    entitlements:
+      path: AppStore/AppStore.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.automation.apple-events: true
+        # Add only if the sandbox blocks System Events (spec AS-1; App Review may ask):
+        # com.apple.security.temporary-exception.apple-events: [com.apple.systemevents]
+
+  SuperCopyPasteTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+        excludes: ["**/*.md"]
+      - path: ../spec/test-cases            # shared scenarios, copied into the test bundle
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: SuperCopyPaste-Direct
+    settings:
+      base:
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SuperCopyPaste.app/Contents/MacOS/SuperCopyPaste"
+
+schemes:
+  SuperCopyPaste-Direct:
+    build:
+      targets:
+        SuperCopyPaste-Direct: all
+        SuperCopyPasteTests: [test]
+    test:
+      targets: [SuperCopyPasteTests]
+  SuperCopyPaste-AppStore:
+    build:
+      targets:
+        SuperCopyPaste-AppStore: all

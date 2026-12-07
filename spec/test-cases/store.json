@@ -1,0 +1,114 @@
+{
+  "cases": [
+    {
+      "id": "STORE-1.selection-captured-clipboard-kept",
+      "rules": ["STORE-1", "STORE-9"],
+      "steps": [
+        {"do": "copy_rich", "text": "MY CLIPBOARD", "extra": ["image/png"]},
+        {"do": "select", "text": "picked from selection"},
+        {"do": "store", "slot": 3, "expect": {"type": "STORE", "captured": "selection"}}
+      ],
+      "expect": {"slots": {"3": "picked from selection"}, "origins": {"3": "selection"},
+                 "clipboard": "MY CLIPBOARD", "clipboard_formats": ["image/png", "text/plain"],
+                 "copy_keystrokes": 1}
+    },
+    {
+      "id": "STORE-2.nothing-selected-uses-clipboard",
+      "rules": ["STORE-2"],
+      "steps": [
+        {"do": "copy", "text": "copied earlier"},
+        {"do": "select", "none": true},
+        {"do": "store", "slot": 4, "expect": {"type": "STORE", "captured": "clipboard"}}
+      ],
+      "expect": {"slots": {"4": "copied earlier"}, "origins": {"4": "clipboard"}, "copy_keystrokes": 1}
+    },
+    {
+      "id": "STORE-3.selection-without-text-uses-clipboard",
+      "rules": ["STORE-3"],
+      "steps": [
+        {"do": "copy", "text": "keep"},
+        {"do": "select", "image": true},
+        {"do": "store", "slot": 1, "expect": {"type": "STORE", "captured": "clipboard"}}
+      ],
+      "expect": {"slots": {"1": "keep"}, "clipboard": "keep"}
+    },
+    {
+      "id": "STORE-4.clipboard-mode-sends-no-copy",
+      "rules": ["STORE-4"],
+      "config": {"store_mode": "clipboard"},
+      "steps": [
+        {"do": "copy", "text": "clip"},
+        {"do": "select", "text": "sel"},
+        {"do": "store", "slot": 0, "expect": {"captured": "clipboard"}}
+      ],
+      "expect": {"slots": {"0": "clip"}, "copy_keystrokes": 0}
+    },
+    {
+      "id": "STORE-5.cli-store-sends-no-copy",
+      "rules": ["STORE-5"],
+      "steps": [
+        {"do": "copy", "text": "from cli"},
+        {"do": "select", "text": "terminal text"},
+        {"do": "store", "slot": 2, "trigger": "cli", "expect": {"captured": "clipboard"}}
+      ],
+      "expect": {"slots": {"2": "from cli"}, "copy_keystrokes": 0}
+    },
+    {
+      "id": "STORE-6.empty-clipboard",
+      "rules": ["STORE-6"],
+      "steps": [
+        {"do": "clear_clipboard"},
+        {"do": "select", "none": true},
+        {"do": "store", "slot": 0, "expect": {"type": "ERROR", "errorCode": "clipboard_empty"}}
+      ],
+      "expect": {"slots": {"0": null}}
+    },
+    {
+      "id": "STORE-6.non-text-clipboard",
+      "rules": ["STORE-6"],
+      "config": {"store_mode": "clipboard"},
+      "steps": [
+        {"do": "copy_image"},
+        {"do": "store", "slot": 0, "expect": {"type": "ERROR", "errorCode": "clipboard_not_text"}}
+      ],
+      "expect": {"slots": {"0": null}}
+    },
+    {
+      "id": "STORE-7.copy-keystroke-fails-falls-back",
+      "rules": ["STORE-7"],
+      "steps": [
+        {"do": "copy", "text": "fallback"},
+        {"do": "keys_fail", "on": true},
+        {"do": "store", "slot": 0, "expect": {"type": "STORE", "captured": "clipboard"}}
+      ],
+      "expect": {"slots": {"0": "fallback"}}
+    },
+    {
+      "id": "STORE-8.per-app-copy-keys",
+      "rules": ["STORE-8"],
+      "config": {"store_mode": "clipboard",
+                 "apps": {"term": {"store_mode": "copy_selection", "copy_keys": "ctrl+shift+c"}}},
+      "steps": [
+        {"do": "copy", "text": "clip"},
+        {"do": "select", "text": "sel"},
+        {"do": "store", "slot": 0, "expect": {"captured": "clipboard"}},
+        {"do": "focus", "app": "term"},
+        {"do": "store", "slot": 1, "expect": {"captured": "selection"}}
+      ],
+      "expect": {"slots": {"0": "clip", "1": "sel"}, "copy_combos": ["ctrl+shift+c"]}
+    },
+    {
+      "id": "SLOT-2.overwrite-only-that-slot",
+      "rules": ["SLOT-2"],
+      "steps": [
+        {"do": "select", "text": "first"},
+        {"do": "store", "slot": 5},
+        {"do": "select", "text": "other"},
+        {"do": "store", "slot": 6},
+        {"do": "select", "text": "second"},
+        {"do": "store", "slot": 5}
+      ],
+      "expect": {"slots": {"5": "second", "6": "other"}}
+    }
+  ]
+}

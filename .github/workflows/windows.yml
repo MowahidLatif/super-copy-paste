@@ -1,0 +1,32 @@
+# Windows: interim build from linux/ (Python) on tag windows-v*.
+# When the native C# app exists, replace the build job with `dotnet test` + MSIX packaging
+# (spec/platforms/windows.md WIN-NAT-7) and Microsoft Store submission.
+name: windows
+on:
+  push:
+    tags: ["windows-v*"]
+  workflow_dispatch:
+
+jobs:
+  build-interim:
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Test
+        working-directory: linux
+        run: |
+          pip install -e ".[dev]"
+          python -m pytest -q
+      - name: Build exe
+        shell: pwsh
+        run: ./linux/scripts/build_windows.ps1
+      # TODO: code-sign the exe (secrets: WINDOWS_CERT_PFX, WINDOWS_CERT_PASSWORD)
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/windows-v')
+        with:
+          files: |
+            linux/dist/SuperCopyPaste.exe
+            linux/dist/supercopypaste.exe

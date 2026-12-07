@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperCopyPaste</title>
+<style>
+  :root {
+    --bg: #f4f2ee; --panel: #fffdfa; --ink: #1d1b18; --muted: #6f6a62; --line: #e3ded5;
+    --accent: #2f5bea; --accent-ink: #fff; --accent-soft: #e6ecfe;
+    --warn: #b7791f; --warn-soft: #fdf3e1; --bad: #c2412d; --good: #2f855a; --good-soft: #e3f3ea;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    --r: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141312; --panel: #1d1c1a; --ink: #f1eee8; --muted: #a29c92; --line: #312e2a;
+      --accent: #7c9bff; --accent-ink: #0d1020; --accent-soft: #232b47;
+      --warn: #e0a84c; --warn-soft: #33291a; --bad: #ef7b67; --good: #6fcf97; --good-soft: #1c2e24;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); }
+  header.top {
+    position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 20px; }
+  .bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; display: flex; align-items: baseline; gap: 8px; }
+  .brand small { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .status {
+    display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px;
+    background: var(--good-soft); color: var(--good); font-weight: 600; font-size: 13px;
+  }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .status.busy { background: var(--warn-soft); color: var(--warn); }
+  .status.busy::before { animation: pulse 0.8s ease-in-out infinite; }
+  .status.off { background: var(--line); color: var(--muted); }
+  .spacer { flex: 1; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; user-select: none; }
+  .toggle input { accent-color: var(--accent); }
+  .hint { color: var(--muted); padding-top: 4px; font-size: 13px; }
+  kbd {
+    font: 600 12px var(--mono); background: var(--panel); border: 1px solid var(--line);
+    border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; color: var(--ink);
+  }
+  main.wrap { padding-top: 18px; padding-bottom: 40px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+
+  .card {
+    position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
+    display: flex; flex-direction: column; min-height: 190px; overflow: hidden;
+    transition: opacity .15s, box-shadow .15s, border-color .15s;
+  }
+  .card > .head { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; }
+  .num {
+    width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
+    font: 700 17px var(--mono); background: var(--accent-soft); color: var(--accent); flex: none;
+  }
+  .card.empty .num { background: var(--line); color: var(--muted); }
+  .card > .head { flex-wrap: wrap; row-gap: 6px; }
+  .keys { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+          order: 3; flex-basis: 100%; }
+  .chip {
+    margin-left: auto; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: var(--line); color: var(--muted); white-space: nowrap;
+  }
+  .chip.selection, .chip.clipboard { background: var(--accent-soft); color: var(--accent); }
+  .chip.assigned, .chip.restored { background: var(--good-soft); color: var(--good); }
+  .chip.preset { background: var(--warn-soft); color: var(--warn); }
+  .body { padding: 0 14px; flex: 1; min-width: 0; }
+  pre.value {
+    margin: 0; font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word;
+    max-height: 7.4em; overflow: hidden; position: relative; transition: filter .15s;
+  }
+  pre.value.long { -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+  .card.expanded pre.value { max-height: none; -webkit-mask-image: none; mask-image: none; }
+  .placeholder { color: var(--muted); font-size: 13px; padding: 6px 0; }
+  .meta { color: var(--muted); font-size: 12px; padding: 8px 0 4px; }
+  .meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .launchnote { color: var(--warn); font-size: 12px; padding-bottom: 4px; }
+  body.hide pre.value, body.hide .hist pre, body.hide .launchnote span { filter: blur(6px); }
+
+  .actions { display: flex; gap: 6px; padding: 10px 12px 12px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); margin-top: 8px; }
+  button {
+    font: 600 12.5px var(--sans); border: 1px solid var(--line); background: transparent; color: var(--ink);
+    padding: 5px 10px; border-radius: 8px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: var(--bg); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .actions .launch { margin-left: auto; font-size: 12px; }
+
+  textarea {
+    width: 100%; min-height: 96px; resize: vertical; font: 13px/1.45 var(--mono); color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .editrow { display: flex; gap: 8px; align-items: center; padding: 8px 0 2px; flex-wrap: wrap; }
+  .editrow .toggle { margin-right: auto; font-size: 12px; }
+
+  .hist { border-top: 1px dashed var(--line); margin: 6px 14px 0; padding: 8px 0 2px; }
+  .hist h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 600; display: flex; }
+  .hist h4 button { margin-left: auto; padding: 1px 8px; font-size: 11px; }
+  .hist ol { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow: auto; }
+  .hist li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .hist li:last-child { border-bottom: 0; }
+  .hist pre { margin: 0; font: 12px/1.4 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 4.2em; overflow: hidden; grid-column: 1; }
+  .hist .when { color: var(--muted); font-size: 11px; grid-column: 1; }
+  .hist li button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .hist .none { color: var(--muted); font-size: 12px; }
+
+  /* central lock */
+  .card.locked { opacity: .5; }
+  .card.locked .actions button, .card.locked .actions input { pointer-events: none; }
+  .veil {
+    display: none; margin-left: auto; font-size: 11px; font-weight: 600; white-space: nowrap;
+    border: 1px solid var(--line); color: var(--muted); padding: 2px 8px; border-radius: 999px;
+  }
+  .card.locked .veil, .card.paused .veil { display: block; }
+  .card.locked .chip, .card.paused .chip { display: none; }
+  .card.paused .veil { color: var(--warn); border-color: var(--warn); }
+  .card.active { border-color: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+  .card.active .num { background: var(--warn); color: var(--panel); animation: pulse .8s ease-in-out infinite; }
+
+  footer.notes { color: var(--muted); font-size: 12.5px; margin-top: 22px; display: grid; gap: 4px; }
+  .banner { background: var(--warn-soft); color: var(--warn); border-radius: var(--r); padding: 12px 14px; margin-bottom: 14px;
+            display: none; align-items: center; gap: 12px; font-weight: 600; }
+  .banner button { margin-left: auto; }
+
+  .toasts { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: grid; gap: 8px; z-index: 20; justify-items: center; }
+  .toast {
+    background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 10px; font-weight: 600;
+    box-shadow: 0 6px 24px rgba(0,0,0,.18); animation: rise .18s ease-out; display: flex; gap: 10px; align-items: center;
+  }
+  .toast .n { font: 700 13px var(--mono); background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 0 7px; }
+  .toast.err .n { background: var(--bad); color: #fff; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <div class="brand">SuperCopyPaste <small id="ver"></small></div>
+      <span class="status off" id="status">Connecting…</span>
+      <span class="spacer"></span>
+      <label class="toggle"><input type="checkbox" id="notify"> Pop-ups</label>
+      <label class="toggle"><input type="checkbox" id="hide"> Hide contents</label>
+    </div>
+    <div class="hint" id="hint"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="banner" id="banner"><span id="bannerText"></span><button class="primary" id="startBtn">Start SuperCopyPaste</button></div>
+  <div class="grid" id="grid"></div>
+  <footer class="notes">
+    <div><b>Locking:</b> only one slot is saved or pasted at a time. While that happens, every other slot is locked; anything you press meanwhile waits its turn.</div>
+    <div><b>At launch:</b> a slot with “At launch” ticked gets that value every time SuperCopyPaste starts. Storing into it still overwrites it until the next launch.</div>
+    <div><b>Storage:</b> slots, history and launch values are saved in files on this computer, so they're still there after you quit or restart.</div>
+  </footer>
+</main>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const mem = {
+    get(k, d) { try { const v = localStorage.getItem("scp." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem("scp." + k, JSON.stringify(v)); } catch {} },
+  };
+  const ORIGIN = { selection: "from selection", clipboard: "from clipboard", assigned: "assigned",
+                   preset: "launch value", restored: "from history" };
+  const VERB = { store: "saving", paste: "pasting", assign: "assigning", clear: "clearing" };
+
+  let state = null, lastId = 0, first = true;
+  const editing = {};      // slot -> draft text
+  const historyOpen = {};  // slot -> entries | "loading"
+  const expanded = {};
+  const confirmClear = {};
+  const sigs = {};
+
+  let notifyOn = mem.get("notify", null);
+  let hideOn = mem.get("hide", false);
+  $("hide").checked = hideOn; document.body.classList.toggle("hide", hideOn);
+  $("hide").onchange = (e) => { hideOn = e.target.checked; mem.set("hide", hideOn); document.body.classList.toggle("hide", hideOn); };
+  $("notify").onchange = (e) => { notifyOn = e.target.checked; mem.set("notify", notifyOn); };
+
+  // The window's bridge to the SuperCopyPaste engine (no network involved).
+  const bridge = () => window.pywebview && window.pywebview.api;
+  async function api(method, args) {
+    const b = bridge();
+    if (!b) { const e = new Error("window is starting"); e.code = "no_bridge"; throw e; }
+    const r = await b.call(method, args || {});
+    if (r && r.error) { const e = new Error(r.error); e.code = r.code; throw e; }
+    return r;
+  }
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function ago(ts) {
+    if (!ts) return "";
+    const s = Math.max(0, (state ? state.serverTime : Date.now() / 1000) - ts);
+    if (s < 45) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    return new Date(ts * 1000).toLocaleDateString();
+  }
+  const keys = (mods, n) => `<kbd>${esc(mods)}${n}</kbd>`;
+
+  function toast(n, text, err) {
+    if (!notifyOn) return;
+    const el = document.createElement("div");
+    el.className = "toast" + (err ? " err" : "");
+    el.innerHTML = (n === null || n === undefined ? "" : `<span class="n">${n}</span>`) + `<span>${esc(text)}</span>`;
+    $("toasts").appendChild(el);
+    setTimeout(() => el.remove(), 2200);
+    while ($("toasts").children.length > 3) $("toasts").firstChild.remove();
+  }
+
+  function eventToast(e) {
+    const n = e.slotIndex;
+    if (e.eventType === "STORE") {
+      const how = e.captured === "selection" ? "" : e.captured === "assigned" ? " (assigned)" :
+                  e.captured === "preset" ? " (launch value)" : e.captured === "restored" ? " (from history)" : " (from clipboard)";
+      toast(n, `Saved to slot ${n}${how}`);
+    } else if (e.eventType === "PASTE") {
+      toast(n, `Pasted slot ${n}`);
+    } else if (e.eventType === "ERROR") {
+      const msg = {
+        slot_empty: `Slot ${n} is empty`,
+        slot_locked: `Slot ${n} locked: ${e.errorDetail || "another slot is busy"}`,
+        clipboard_empty: "Nothing to save: no selection and the clipboard is empty",
+        clipboard_not_text: "Only text can be saved for now",
+        secure_input_blocked: "Paste blocked in a password field",
+        restore_skipped_clipboard_changed: null,
+      }[e.errorCode];
+      if (msg !== null) toast(n, msg || `${e.errorCode}${e.errorDetail ? ": " + e.errorDetail : ""}`, true);
+    }
+  }
+
+  function lockInfo(slot) {
+    const lock = state.lock || {};
+    const a = lock.active;
+    const paused = (lock.pending || []).some((j) => j.slot === slot);
+    if (a && a.slot === slot) return { cls: "active", label: "" };
+    if (paused) return { cls: "paused", label: "Paused · waiting" };
+    if (a) return { cls: "locked", label: "🔒 Locked" };
+    return { cls: "", label: "" };
+  }
+
+  function cardHTML(s) {
+    const L = state.labels, n = s.slot, isEditing = n in editing;
+    const chip = s.empty ? "" : `<span class="chip ${esc(s.origin || "")}">${esc(ORIGIN[s.origin] || "stored")}</span>`;
+    let body;
+    if (isEditing) {
+      body = `<textarea data-edit="${n}" placeholder="Type or paste the value for slot ${n}">${esc(editing[n])}</textarea>
+        <div class="editrow">
+          <label class="toggle"><input type="checkbox" data-editpreset="${n}" ${s.preset ? "checked" : ""}> Set at every launch</label>
+          <button data-act="cancel" data-slot="${n}">Cancel</button>
+          <button class="primary" data-act="save" data-slot="${n}">Save to slot ${n}</button>
+        </div>`;
+    } else if (s.empty) {
+      body = `<div class="placeholder">Empty. Select text and press ${keys(L.store, n)}, or assign a value.</div>`;
+    } else {
+      const long = s.text.split("\n").length > 5 || s.text.length > 260;
+      const meta = [s.sourceApp, ago(s.storedAt), `${s.length.toLocaleString()} chars${s.truncated ? " (preview)" : ""}`]
+        .filter(Boolean).map(esc).join(" · ");
+      body = `<pre class="value ${long ? "long" : ""}">${esc(s.text)}</pre>
+        <div class="meta">${meta}${long ? ` · <a href="#" data-act="expand" data-slot="${n}">${expanded[n] ? "less" : "more"}</a>` : ""}</div>`;
+    }
+    if (s.preset && !isEditing && (s.empty || s.presetText !== s.text)) {
+      body += `<div class="launchnote">At launch this slot resets to: <span>${esc(s.presetText.slice(0, 80))}${s.presetText.length > 80 ? "…" : ""}</span></div>`;
+    }
+    let hist = "";
+    const h = historyOpen[n];
+    if (h) {
+      if (h === "loading") hist = `<div class="hist"><div class="none">Loading…</div></div>`;
+      else {
+        const items = h.length ? h.map((e) => `<li>
+            <pre>${esc(e.text)}</pre>
+            <span class="when">${esc(ago(e.at))} · ${esc(ORIGIN[e.origin] || "stored")}${e.sourceApp ? " · " + esc(e.sourceApp) : ""}</span>
+            <button data-act="restore" data-slot="${n}" data-index="${e.index}" ${!s.empty && e.text === s.text ? "disabled" : ""}>Use</button>
+          </li>`).join("") : `<li class="none">Nothing stored in this slot yet.</li>`;
+        hist = `<div class="hist"><h4>History of slot ${n}<button data-act="clearhist" data-slot="${n}" ${h.length ? "" : "disabled"}>Clear</button></h4><ol>${items}</ol></div>`;
+      }
+    }
+    const actions = isEditing ? "" : `<div class="actions">
+        <button data-act="edit" data-slot="${n}">${s.empty ? "Assign" : "Edit"}</button>
+        <button data-act="copy" data-slot="${n}" ${s.empty ? "disabled" : ""}>Copy</button>
+        <button data-act="history" data-slot="${n}">History${s.historyCount ? " (" + s.historyCount + ")" : ""}</button>
+        <button class="danger" data-act="clear" data-slot="${n}" ${s.empty ? "disabled" : ""}>${confirmClear[n] ? "Click to confirm" : "Clear"}</button>
+        <label class="toggle launch" title="Put the current value back every time the app starts">
+          <input type="checkbox" data-act="preset" data-slot="${n}" ${s.preset ? "checked" : ""} ${s.empty && !s.preset ? "disabled" : ""}> At launch</label>
+      </div>`;
+    return `<div class="head"><div class="num">${n}</div>
+        <div class="keys">${keys(L.store, n)} save ${keys(L.paste, n)} paste</div>${chip}<div class="veil"></div></div>
+      <div class="body">${body}</div>${hist}${actions}`;
+  }
+
+  function render() {
+    const grid = $("grid");
+    if (!grid.children.length) {
+      for (let i = 0; i < 10; i++) {
+        const el = document.createElement("article");
+        el.className = "card"; el.dataset.slot = i; grid.appendChild(el);
+      }
+    }
+    state.slots.forEach((s) => {
+      const el = grid.children[s.slot];
+      const lk = lockInfo(s.slot);
+      el.className = ["card", s.empty ? "empty" : "", lk.cls, expanded[s.slot] ? "expanded" : ""].filter(Boolean).join(" ");
+      const sig = JSON.stringify([s, historyOpen[s.slot], s.slot in editing, expanded[s.slot], confirmClear[s.slot],
+                                  state.labels, Math.floor(state.serverTime / 30)]);
+      if (sigs[s.slot] !== sig && !(s.slot in editing && el.querySelector("textarea"))) {
+        el.innerHTML = cardHTML(s);
+        sigs[s.slot] = sig;
+      }
+      const veil = el.querySelector(".veil");
+      if (veil) veil.textContent = lk.label;
+    });
+    const a = state.lock && state.lock.active;
+    const st = $("status");
+    if (a) { st.className = "status busy"; st.textContent = `Slot ${a.slot}: ${VERB[a.action] || a.action}… other slots locked`; }
+    else { st.className = "status"; st.textContent = "Ready"; }
+  }
+
+  async function poll() {
+    try {
+      const s = await api("state", { since: lastId });
+      if (notifyOn === null) { notifyOn = !!s.notify; }
+      $("notify").checked = !!notifyOn;
+      $("ver").textContent = "v" + s.version + " · " + s.backend;
+      const L = s.labels;
+      $("hint").innerHTML = (s.storeMode === "copy_selection" ? "Select text and press " : "Copy, then press ") +
+        `${keys(L.store, "N")} to save it in slot N · ${keys(L.paste, "N")} pastes slot N · N = 0–9`;
+      if (!first) s.events.forEach(eventToast);
+      first = false;
+      lastId = s.lastEventId;
+      state = s;
+      for (const k of Object.keys(historyOpen)) {
+        const sl = s.slots[k];
+        if (historyOpen[k] !== "loading" && sl && historyOpen[k].length !== sl.historyCount) loadHistory(+k);
+      }
+      $("banner").style.display = "none";
+      render();
+    } catch (e) {
+      $("status").className = "status off";
+      $("status").textContent = e.code === "not_running" ? "Not running" : "Connecting…";
+      if (e.code === "not_running") {
+        $("banner").style.display = "flex";
+        $("bannerText").textContent = "SuperCopyPaste isn't running, so hotkeys are off. Your saved slots are safe on disk.";
+      }
+    } finally {
+      setTimeout(poll, document.hidden ? 2000 : 400);
+    }
+  }
+
+  async function loadHistory(n) {
+    try { historyOpen[n] = (await api("history", { slot: n })).entries; }
+    catch (e) { historyOpen[n] = []; toast(n, e.message, true); }
+    if (state) render();
+  }
+
+  async function act(fn, n) {
+    try { await fn(); } catch (e) { toast(n, e.message, true); }
+    // refresh immediately
+    try { const s = await api("state", { since: lastId }); s.events.forEach(eventToast); lastId = s.lastEventId; state = s; render(); } catch {}
+  }
+
+  document.addEventListener("click", (ev) => {
+    const t = ev.target.closest("[data-act]");
+    if (!t || t.tagName === "INPUT") return;
+    const n = +t.dataset.slot, s = state && state.slots[n];
+    switch (t.dataset.act) {
+      case "edit": editing[n] = s && !s.empty ? s.text : ""; render();
+        setTimeout(() => { const ta = document.querySelector(`textarea[data-edit="${n}"]`); if (ta) { ta.focus(); ta.select(); } }, 0); break;
+      case "cancel": delete editing[n]; render(); break;
+      case "save": {
+        const ta = document.querySelector(`textarea[data-edit="${n}"]`);
+        const pre = document.querySelector(`[data-editpreset="${n}"]`);
+        const text = ta ? ta.value : "";
+        if (!text) { toast(n, "Type a value first", true); return; }
+        act(async () => {
+          await api("assign", { slot: n, text, preset: !!(pre && pre.checked) });
+          if (pre && !pre.checked && s.preset) await api("preset", { slot: n, enabled: false });
+          delete editing[n];
+        }, n); break;
+      }
+      case "copy":
+        act(async () => { await api("copy", { slot: n }); toast(n, `Copied slot ${n} to your clipboard`); }, n);
+        break;
+      case "history":
+        if (historyOpen[n]) { delete historyOpen[n]; render(); } else { historyOpen[n] = "loading"; render(); loadHistory(n); }
+        break;
+      case "restore": act(() => api("restore", { slot: n, index: +t.dataset.index }), n); break;
+      case "clearhist": act(async () => { await api("clear_history", { slot: n }); historyOpen[n] = []; }, n); break;
+      case "clear":
+        if (!confirmClear[n]) { confirmClear[n] = true; render(); setTimeout(() => { delete confirmClear[n]; if (state) render(); }, 2500); }
+        else { delete confirmClear[n]; act(() => api("clear", { slot: n }), n); }
+        break;
+      case "expand": ev.preventDefault(); expanded[n] = !expanded[n]; render(); break;
+    }
+  });
+
+  document.addEventListener("change", (ev) => {
+    const t = ev.target;
+    if (t.dataset.act === "preset") {
+      const n = +t.dataset.slot;
+      act(async () => {
+        await api("preset", { slot: n, enabled: t.checked });
+        toast(n, t.checked ? `Slot ${n} will get this value at every launch` : `Slot ${n} no longer reset at launch`);
+      }, n);
+    }
+  });
+  document.addEventListener("input", (ev) => {
+    if (ev.target.dataset.edit !== undefined) editing[+ev.target.dataset.edit] = ev.target.value;
+  });
+  document.addEventListener("keydown", (ev) => {
+    const ta = ev.target.closest && ev.target.closest("textarea[data-edit]");
+    if (!ta) return;
+    if (ev.key === "Escape") { delete editing[+ta.dataset.edit]; render(); }
+    if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) document.querySelector(`[data-act="save"][data-slot="${ta.dataset.edit}"]`).click();
+  });
+
+  $("startBtn").onclick = async () => {
+    const b = bridge();
+    if (!b) return;
+    $("bannerText").textContent = "Starting…";
+    const r = await b.start_daemon();
+    if (r && r.error) $("bannerText").textContent = r.error;
+  };
+
+  // pywebview injects the bridge shortly after the page loads
+  let started = false;
+  const go = () => { if (!started) { started = true; poll(); } };
+  window.addEventListener("pywebviewready", go);
+  if (bridge()) go();
+  setTimeout(go, 1500);  // fall back to polling (shows "Connecting…" until the bridge appears)
+})();
+</script>
+</body>
+</html>

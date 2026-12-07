@@ -1,0 +1,43 @@
+# macOS (Swift): both editions. Manual / tag-triggered for now; add pull_request with
+# paths ["macos/**", "spec/**"] once milestone 1 (Core + spec tests) exists.
+# macOS runner minutes cost more on private repos, so keep this off the push path.
+name: macos
+on:
+  push:
+    tags: ["macos-v*"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-15
+    defaults: { run: { working-directory: macos } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - run: xcodebuild -scheme SuperCopyPaste-Direct -destination 'platform=macOS' test
+      - run: xcodebuild -scheme SuperCopyPaste-AppStore -destination 'platform=macOS' build
+
+  release-direct:
+    if: startsWith(github.ref, 'refs/tags/macos-v')
+    needs: test
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "TODO (spec DIR-3)"
+      # 1. Import Developer ID cert from secrets (MACOS_CERT_P12, MACOS_CERT_PASSWORD)
+      # 2. xcodebuild archive -scheme SuperCopyPaste-Direct + exportArchive (developer-id)
+      # 3. xcrun notarytool submit --wait (secrets: AC_API_KEY_ID, AC_API_ISSUER, AC_API_KEY_P8)
+      # 4. xcrun stapler staple; create DMG; sign appcast with Sparkle EdDSA key (SPARKLE_KEY)
+      # 5. Upload DMG + appcast to the release / website
+
+  release-appstore:
+    if: startsWith(github.ref, 'refs/tags/macos-v')
+    needs: test
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "TODO (spec AS-*)"
+      # 1. Import Apple Distribution cert + Mac App Store provisioning profile
+      # 2. xcodebuild archive -scheme SuperCopyPaste-AppStore + exportArchive (app-store)
+      # 3. xcrun altool --upload-app (or App Store Connect API) to TestFlight / review

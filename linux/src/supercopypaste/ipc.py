@@ -1,0 +1,120 @@
+"""Local IPC so the CLI (`supercopypaste paste 3`) can drive the running daemon.
+
+Unix socket (macOS/Linux) or named pipe (Windows), authenticated with a random
+key stored in a user-only file. Messages are JSON (never pickle).
+"""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import sys
+import threading
+from multiprocessing.connection import Client, Listener
+from multiprocessing import AuthenticationError
+from typing import Callable
+
+from . import paths
+
+FAMILY = "AF_PIPE" if sys.platform == "win32" else "AF_UNIX"
+
+
+class DaemonNotRunning(RuntimeError):
+    pass
+
+
+class AlreadyRunning(RuntimeError):
+    pass
+
+
+def _load_key(create: bool) -> bytes | None:
+    kf = paths.ipc_key_file()
+    if kf.exists():
+        return bytes.fromhex(kf.read_text().strip())
+    if not create:
+        return None
+    key = secrets.token_bytes(32)
+    paths.write_private_file(kf, key.hex().encode())
+    return key
+
+
+def request(cmd: str, timeout_hint: float = 5.0, **params) -> dict:
+    key = _load_key(create=False)
+    if key is None:
+        raise DaemonNotRunning("no daemon key found")
+    try:
+        conn = Client(paths.ipc_address(), family=FAMILY, authkey=key)
+    except (FileNotFoundError, ConnectionRefusedError, OSError) as e:
+        raise DaemonNotRunning(str(e)) from e
+    except AuthenticationError as e:
+        raise DaemonNotRunning(f"daemon rejected our key: {e}") from e
+    with conn:
+        conn.send_bytes(json.dumps({"cmd": cmd, **params}).encode())
+        if not conn.poll(timeout_hint + 10):
+            raise TimeoutError(f"daemon did not answer {cmd!r}")
+        return json.loads(conn.recv_bytes().decode())
+
+
+def daemon_running() -> bool:
+    try:
+        return bool(request("ping").get("ok"))
+    except Exception:
+        return False
+
+
+class IPCServer:
+    def __init__(self, handler: Callable[[dict], dict]):
+        self.handler = handler
+        if daemon_running():
+            raise AlreadyRunning("SuperCopyPaste is already running (try `supercopypaste status`)")
+        addr = paths.ipc_address()
+        if FAMILY == "AF_UNIX":
+            paths.ensure_private_dir(paths.data_dir())
+            if os.path.exists(addr):
+                os.unlink(addr)  # stale socket from a crashed run (we checked nobody answers)
+        key = _load_key(create=True)
+        self._listener = Listener(addr, family=FAMILY, authkey=key)
+        if FAMILY == "AF_UNIX":
+            os.chmod(addr, 0o600)
+        self._closed = threading.Event()
+        self._thread = threading.Thread(target=self._serve, name="scp-ipc", daemon=True)
+
+    def start(self) -> "IPCServer":
+        self._thread.start()
+        return self
+
+    def _serve(self) -> None:
+        while not self._closed.is_set():
+            try:
+                conn = self._listener.accept()
+            except AuthenticationError:
+                continue
+            except OSError:
+                if self._closed.is_set():
+                    return
+                continue
+            threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
+
+    def _handle(self, conn) -> None:
+        with conn:
+            try:
+                req = json.loads(conn.recv_bytes().decode())
+                resp = self.handler(req)
+            except Exception as e:
+                resp = {"ok": False, "error": repr(e)}
+            try:
+                conn.send_bytes(json.dumps(resp).encode())
+            except OSError:
+                pass
+
+    def close(self) -> None:
+        self._closed.set()
+        try:
+            self._listener.close()
+        except OSError:
+            pass
+        if FAMILY == "AF_UNIX":
+            try:
+                os.unlink(paths.ipc_address())
+            except OSError:
+                pass

@@ -1,0 +1,35 @@
+# Python edition (Linux + interim Windows code): tests on every change, release on tag linux-v*
+name: linux
+on:
+  push:
+    branches: [main]
+    paths: ["linux/**", "spec/**", ".github/workflows/linux.yml"]
+    tags: ["linux-v*"]
+  pull_request:
+    paths: ["linux/**", "spec/**", ".github/workflows/linux.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: linux } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q          # unit tests + spec/test-cases
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/linux-v')
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: bash linux/scripts/build_linux.sh
+      # TODO: AppImage / Flatpak packaging (spec/platforms/linux.md LNX-6)
+      - uses: softprops/action-gh-release@v2
+        with: { files: linux/dist/supercopypaste }

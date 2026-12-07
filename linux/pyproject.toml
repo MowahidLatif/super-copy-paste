@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "supercopypaste"
+version = "0.4.0"
+description = "10 numbered clipboard slots (0-9) with global hotkeys, without touching your normal copy/paste."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  # macOS: native pasteboard, event tap, key synthesis, accessibility check
+  "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
+  "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
+  "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",
+  # Linux X11: global key grabs + active window lookup
+  "python-xlib>=0.33; sys_platform == 'linux'",
+  # Windows: nothing extra, everything is ctypes + Win32
+  # Control window (native OS web view: WebKit / WebView2 / WebKitGTK or Qt)
+  "pywebview>=5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyinstaller>=6"]
+
+[project.scripts]
+supercopypaste = "supercopypaste.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+supercopypaste = ["ui/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

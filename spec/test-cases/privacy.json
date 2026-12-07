@@ -1,0 +1,15 @@
+{
+  "cases": [
+    {
+      "id": "EVENT-2.no-content-by-default",
+      "rules": ["EVENT-2"],
+      "steps": [
+        {"do": "select", "text": "TOP-SECRET-TOKEN"},
+        {"do": "store", "slot": 4},
+        {"do": "paste", "slot": 4}
+      ],
+      "expect": {"events_never_contain": ["TOP-SECRET"],
+                 "events": [{"type": "STORE"}, {"type": "PASTE"}]}
+    }
+  ]
+}

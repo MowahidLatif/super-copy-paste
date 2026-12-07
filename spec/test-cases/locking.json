@@ -1,0 +1,55 @@
+{
+  "cases": [
+    {
+      "id": "LOCK-2.others-wait-then-run-in-order",
+      "rules": ["LOCK-1", "LOCK-2", "LOCK-5"],
+      "steps": [
+        {"do": "assign", "slot": 1, "text": "one"},
+        {"do": "assign", "slot": 2, "text": "two"},
+        {"do": "hold_next_paste"},
+        {"do": "press", "action": "paste", "slot": 1},
+        {"do": "wait_busy"},
+        {"do": "press", "action": "paste", "slot": 2},
+        {"do": "expect_lock", "active": {"action": "paste", "slot": 1}, "pending": [2]},
+        {"do": "release"},
+        {"do": "wait_idle"}
+      ],
+      "expect": {"pasted": ["one", "two"]}
+    },
+    {
+      "id": "LOCK-3.reject-while-busy",
+      "rules": ["LOCK-3"],
+      "config": {"busy_behavior": "reject"},
+      "steps": [
+        {"do": "assign", "slot": 1, "text": "one"},
+        {"do": "assign", "slot": 2, "text": "two"},
+        {"do": "hold_next_paste"},
+        {"do": "press", "action": "paste", "slot": 1},
+        {"do": "wait_busy"},
+        {"do": "press", "action": "paste", "slot": 2, "expect": {"type": "ERROR", "errorCode": "slot_locked"}},
+        {"do": "release"},
+        {"do": "wait_idle"}
+      ],
+      "expect": {"pasted": ["one"]}
+    },
+    {
+      "id": "LOCK-2.waited-too-long-is-dropped",
+      "rules": ["LOCK-2"],
+      "config": {"wait_timeout_ms": 100},
+      "steps": [
+        {"do": "assign", "slot": 1, "text": "one"},
+        {"do": "assign", "slot": 2, "text": "two"},
+        {"do": "hold_next_paste"},
+        {"do": "press", "action": "paste", "slot": 1},
+        {"do": "wait_busy"},
+        {"do": "press", "action": "paste", "slot": 2},
+        {"do": "sleep", "ms": 300},
+        {"do": "release"},
+        {"do": "wait_idle"}
+      ],
+      "expect": {"pasted": ["one"],
+                 "events": [{"type": "STORE"}, {"type": "STORE"}, {"type": "PASTE"},
+                            {"type": "ERROR", "errorCode": "slot_locked"}]}
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+# Python (linux/)
+__pycache__/
+*.pyc
+*.egg-info/
+.venv*/
+build/
+dist/
+*.spec
+.pytest_cache/
+
+# macOS / Xcode (macos/)
+.DS_Store
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+*.xcarchive
+*.dmg
+macos/Direct/Info.plist
+macos/Direct/Direct.entitlements
+macos/AppStore/Info.plist
+macos/AppStore/AppStore.entitlements
+
+# .NET (windows/)
+bin/
+obj/
+*.user
+*.msix
+AppPackages/
+
+# Secrets: never commit
+*.p12
+*.pfx
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
