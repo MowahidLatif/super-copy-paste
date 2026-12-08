@@ -61,6 +61,7 @@ Restore and pre-paste delays are 0 in tests.
 | `{"do": "expect_lock", "active": {"action": "paste", "slot": 1}, "pending": [2]}` | Check the lock state. |
 | `{"do": "release"}` | Let a held paste finish. |
 | `{"do": "sleep", "ms": 300}` | Real time passes. |
+| `{"do": "clear_history", "slot": 3}` | Clear history for one slot (`slot` omitted = all slots). |
 
 Any step that produces a result may carry `"expect"`: `type`, `captured`, `errorCode`,
 `status` (subset match on the returned event).
@@ -79,3 +80,4 @@ Any step that produces a result may carry `"expect"`: `type`, `captured`, `error
 | `history` | `{"3": ["newest", "older"]}` |
 | `events` | ordered subset match over STORE/PASTE/ERROR events (INFO ignored) |
 | `events_never_contain` | strings that must not appear in any event |
+| `events_must_contain` | strings that must appear in at least one event |

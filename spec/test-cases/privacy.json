@@ -4,12 +4,69 @@
       "id": "EVENT-2.no-content-by-default",
       "rules": ["EVENT-2"],
       "steps": [
-        {"do": "select", "text": "TOP-SECRET-TOKEN"},
-        {"do": "store", "slot": 4},
-        {"do": "paste", "slot": 4}
+        { "do": "select", "text": "TOP-SECRET-TOKEN" },
+        { "do": "store", "slot": 4 },
+        { "do": "paste", "slot": 4 }
       ],
-      "expect": {"events_never_contain": ["TOP-SECRET"],
-                 "events": [{"type": "STORE"}, {"type": "PASTE"}]}
+      "expect": {
+        "events_never_contain": ["TOP-SECRET"],
+        "events": [{ "type": "STORE" }, { "type": "PASTE" }]
+      }
+    },
+    {
+      "id": "EVENT-2.show-previews-exposes-content",
+      "rules": ["EVENT-2"],
+      "config": { "show_previews": true },
+      "steps": [
+        { "do": "select", "text": "PREVIEW-MARKER" },
+        { "do": "store", "slot": 0 },
+        { "do": "paste", "slot": 0 }
+      ],
+      "expect": {
+        "events_must_contain": ["PREVIEW-MARKER"],
+        "events": [{ "type": "STORE" }, { "type": "PASTE" }]
+      }
+    },
+    {
+      "id": "EVENT-3.error-codes-stable",
+      "rules": ["EVENT-3"],
+      "steps": [
+        { "do": "clear_clipboard" },
+        { "do": "select", "none": true },
+        {
+          "do": "store",
+          "slot": 0,
+          "expect": { "type": "ERROR", "errorCode": "clipboard_empty" }
+        },
+        { "do": "copy_image" },
+        {
+          "do": "store",
+          "slot": 0,
+          "expect": { "type": "ERROR", "errorCode": "clipboard_not_text" }
+        },
+        {
+          "do": "paste",
+          "slot": 9,
+          "expect": { "type": "ERROR", "errorCode": "slot_empty" }
+        },
+        { "do": "copy", "text": "safe" },
+        { "do": "assign", "slot": 5, "text": "val" },
+        { "do": "keys_fail", "on": true },
+        {
+          "do": "paste",
+          "slot": 5,
+          "expect": { "type": "ERROR", "errorCode": "paste_injection_failed" }
+        }
+      ],
+      "expect": {
+        "slots": { "0": null },
+        "events": [
+          { "type": "ERROR", "errorCode": "clipboard_empty" },
+          { "type": "ERROR", "errorCode": "clipboard_not_text" },
+          { "type": "ERROR", "errorCode": "slot_empty" },
+          { "type": "ERROR", "errorCode": "paste_injection_failed" }
+        ]
+      }
     }
   ]
 }

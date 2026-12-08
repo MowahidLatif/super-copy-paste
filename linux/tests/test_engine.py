@@ -13,7 +13,7 @@ from supercopypaste.slots import SlotStore
 
 @pytest.fixture
 def rig(tmp_path):
-    cfg = parse_config('[paste]\nkeys="ctrl+v"\nrestore_delay_ms=250\n')
+    cfg = parse_config('[paste]\nkeys="ctrl+v"\nrestore_delay_ms=250\n[store]\ncopy_keys="ctrl+c"\n')
     backend = make_backend(cfg)
     bus = EventBus()
     seen = []

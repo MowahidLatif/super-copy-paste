@@ -118,6 +118,8 @@ class Rig:
             return self.panel.handle("clear", {"slot": s.get("slot")})["event"]
         elif do == "launch":
             self.engine.apply_presets({int(k): v for k, v in s["presets"].items()})
+        elif do == "clear_history":
+            self.engine.history.clear(s.get("slot"))
         elif do == "hold_next_paste":
             self.gate = gate = threading.Event()
 
@@ -191,5 +193,7 @@ def test_spec_case(case, tmp_path):
                 assert any(_match(e, want) for e in it), f"missing event {want} in {seen}"
         for s in ex.get("events_never_contain", []):
             assert s not in json.dumps(rig.events), f"event leaked {s!r}"
+        for s in ex.get("events_must_contain", []):
+            assert s in json.dumps(rig.events), f"event missing {s!r}"
     finally:
         rig.close()

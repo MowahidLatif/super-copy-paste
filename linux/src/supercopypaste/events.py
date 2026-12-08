@@ -27,6 +27,8 @@ E_RESTORE_FAILED = "restore_failed"
 E_HOTKEY_CONFLICT = "hotkey_conflict"
 E_PERMISSION = "permission_missing"
 E_SLOT_LOCKED = "slot_locked"
+E_INTERNAL = "internal_error"
+E_HOTKEYS_UNAVAILABLE = "hotkeys_unavailable"
 
 PREVIEW_CHARS = 60
 

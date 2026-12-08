@@ -4,111 +4,222 @@
       "id": "STORE-1.selection-captured-clipboard-kept",
       "rules": ["STORE-1", "STORE-9"],
       "steps": [
-        {"do": "copy_rich", "text": "MY CLIPBOARD", "extra": ["image/png"]},
-        {"do": "select", "text": "picked from selection"},
-        {"do": "store", "slot": 3, "expect": {"type": "STORE", "captured": "selection"}}
+        { "do": "copy_rich", "text": "MY CLIPBOARD", "extra": ["image/png"] },
+        { "do": "select", "text": "picked from selection" },
+        {
+          "do": "store",
+          "slot": 3,
+          "expect": { "type": "STORE", "captured": "selection" }
+        }
       ],
-      "expect": {"slots": {"3": "picked from selection"}, "origins": {"3": "selection"},
-                 "clipboard": "MY CLIPBOARD", "clipboard_formats": ["image/png", "text/plain"],
-                 "copy_keystrokes": 1}
+      "expect": {
+        "slots": { "3": "picked from selection" },
+        "origins": { "3": "selection" },
+        "clipboard": "MY CLIPBOARD",
+        "clipboard_formats": ["image/png", "text/plain"],
+        "copy_keystrokes": 1
+      }
     },
     {
       "id": "STORE-2.nothing-selected-uses-clipboard",
       "rules": ["STORE-2"],
       "steps": [
-        {"do": "copy", "text": "copied earlier"},
-        {"do": "select", "none": true},
-        {"do": "store", "slot": 4, "expect": {"type": "STORE", "captured": "clipboard"}}
+        { "do": "copy", "text": "copied earlier" },
+        { "do": "select", "none": true },
+        {
+          "do": "store",
+          "slot": 4,
+          "expect": { "type": "STORE", "captured": "clipboard" }
+        }
       ],
-      "expect": {"slots": {"4": "copied earlier"}, "origins": {"4": "clipboard"}, "copy_keystrokes": 1}
+      "expect": {
+        "slots": { "4": "copied earlier" },
+        "origins": { "4": "clipboard" },
+        "copy_keystrokes": 1
+      }
     },
     {
       "id": "STORE-3.selection-without-text-uses-clipboard",
       "rules": ["STORE-3"],
       "steps": [
-        {"do": "copy", "text": "keep"},
-        {"do": "select", "image": true},
-        {"do": "store", "slot": 1, "expect": {"type": "STORE", "captured": "clipboard"}}
+        { "do": "copy", "text": "keep" },
+        { "do": "select", "image": true },
+        {
+          "do": "store",
+          "slot": 1,
+          "expect": { "type": "STORE", "captured": "clipboard" }
+        }
       ],
-      "expect": {"slots": {"1": "keep"}, "clipboard": "keep"}
+      "expect": { "slots": { "1": "keep" }, "clipboard": "keep" }
     },
     {
       "id": "STORE-4.clipboard-mode-sends-no-copy",
       "rules": ["STORE-4"],
-      "config": {"store_mode": "clipboard"},
+      "config": { "store_mode": "clipboard" },
       "steps": [
-        {"do": "copy", "text": "clip"},
-        {"do": "select", "text": "sel"},
-        {"do": "store", "slot": 0, "expect": {"captured": "clipboard"}}
+        { "do": "copy", "text": "clip" },
+        { "do": "select", "text": "sel" },
+        { "do": "store", "slot": 0, "expect": { "captured": "clipboard" } }
       ],
-      "expect": {"slots": {"0": "clip"}, "copy_keystrokes": 0}
+      "expect": { "slots": { "0": "clip" }, "copy_keystrokes": 0 }
     },
     {
       "id": "STORE-5.cli-store-sends-no-copy",
       "rules": ["STORE-5"],
       "steps": [
-        {"do": "copy", "text": "from cli"},
-        {"do": "select", "text": "terminal text"},
-        {"do": "store", "slot": 2, "trigger": "cli", "expect": {"captured": "clipboard"}}
+        { "do": "copy", "text": "from cli" },
+        { "do": "select", "text": "terminal text" },
+        {
+          "do": "store",
+          "slot": 2,
+          "trigger": "cli",
+          "expect": { "captured": "clipboard" }
+        }
       ],
-      "expect": {"slots": {"2": "from cli"}, "copy_keystrokes": 0}
+      "expect": { "slots": { "2": "from cli" }, "copy_keystrokes": 0 }
     },
     {
       "id": "STORE-6.empty-clipboard",
       "rules": ["STORE-6"],
       "steps": [
-        {"do": "clear_clipboard"},
-        {"do": "select", "none": true},
-        {"do": "store", "slot": 0, "expect": {"type": "ERROR", "errorCode": "clipboard_empty"}}
+        { "do": "clear_clipboard" },
+        { "do": "select", "none": true },
+        {
+          "do": "store",
+          "slot": 0,
+          "expect": { "type": "ERROR", "errorCode": "clipboard_empty" }
+        }
       ],
-      "expect": {"slots": {"0": null}}
+      "expect": { "slots": { "0": null } }
     },
     {
       "id": "STORE-6.non-text-clipboard",
       "rules": ["STORE-6"],
-      "config": {"store_mode": "clipboard"},
+      "config": { "store_mode": "clipboard" },
       "steps": [
-        {"do": "copy_image"},
-        {"do": "store", "slot": 0, "expect": {"type": "ERROR", "errorCode": "clipboard_not_text"}}
+        { "do": "copy_image" },
+        {
+          "do": "store",
+          "slot": 0,
+          "expect": { "type": "ERROR", "errorCode": "clipboard_not_text" }
+        }
       ],
-      "expect": {"slots": {"0": null}}
+      "expect": { "slots": { "0": null } }
     },
     {
       "id": "STORE-7.copy-keystroke-fails-falls-back",
       "rules": ["STORE-7"],
       "steps": [
-        {"do": "copy", "text": "fallback"},
-        {"do": "keys_fail", "on": true},
-        {"do": "store", "slot": 0, "expect": {"type": "STORE", "captured": "clipboard"}}
+        { "do": "copy", "text": "fallback" },
+        { "do": "keys_fail", "on": true },
+        {
+          "do": "store",
+          "slot": 0,
+          "expect": { "type": "STORE", "captured": "clipboard" }
+        }
       ],
-      "expect": {"slots": {"0": "fallback"}}
+      "expect": { "slots": { "0": "fallback" } }
     },
     {
       "id": "STORE-8.per-app-copy-keys",
       "rules": ["STORE-8"],
-      "config": {"store_mode": "clipboard",
-                 "apps": {"term": {"store_mode": "copy_selection", "copy_keys": "ctrl+shift+c"}}},
+      "config": {
+        "store_mode": "clipboard",
+        "apps": {
+          "term": {
+            "store_mode": "copy_selection",
+            "copy_keys": "ctrl+shift+c"
+          }
+        }
+      },
       "steps": [
-        {"do": "copy", "text": "clip"},
-        {"do": "select", "text": "sel"},
-        {"do": "store", "slot": 0, "expect": {"captured": "clipboard"}},
-        {"do": "focus", "app": "term"},
-        {"do": "store", "slot": 1, "expect": {"captured": "selection"}}
+        { "do": "copy", "text": "clip" },
+        { "do": "select", "text": "sel" },
+        { "do": "store", "slot": 0, "expect": { "captured": "clipboard" } },
+        { "do": "focus", "app": "term" },
+        { "do": "store", "slot": 1, "expect": { "captured": "selection" } }
       ],
-      "expect": {"slots": {"0": "clip", "1": "sel"}, "copy_combos": ["ctrl+shift+c"]}
+      "expect": {
+        "slots": { "0": "clip", "1": "sel" },
+        "copy_combos": ["ctrl+shift+c"]
+      }
     },
     {
       "id": "SLOT-2.overwrite-only-that-slot",
       "rules": ["SLOT-2"],
       "steps": [
-        {"do": "select", "text": "first"},
-        {"do": "store", "slot": 5},
-        {"do": "select", "text": "other"},
-        {"do": "store", "slot": 6},
-        {"do": "select", "text": "second"},
-        {"do": "store", "slot": 5}
+        { "do": "select", "text": "first" },
+        { "do": "store", "slot": 5 },
+        { "do": "select", "text": "other" },
+        { "do": "store", "slot": 6 },
+        { "do": "select", "text": "second" },
+        { "do": "store", "slot": 5 }
       ],
-      "expect": {"slots": {"5": "second", "6": "other"}}
+      "expect": { "slots": { "5": "second", "6": "other" } }
+    },
+    {
+      "id": "SLOT-1.all-ten-slots-independent",
+      "rules": ["SLOT-1", "SLOT-2"],
+      "steps": [
+        { "do": "select", "text": "s0" },
+        { "do": "store", "slot": 0 },
+        { "do": "select", "text": "s1" },
+        { "do": "store", "slot": 1 },
+        { "do": "select", "text": "s2" },
+        { "do": "store", "slot": 2 },
+        { "do": "select", "text": "s3" },
+        { "do": "store", "slot": 3 },
+        { "do": "select", "text": "s4" },
+        { "do": "store", "slot": 4 },
+        { "do": "select", "text": "s5" },
+        { "do": "store", "slot": 5 },
+        { "do": "select", "text": "s6" },
+        { "do": "store", "slot": 6 },
+        { "do": "select", "text": "s7" },
+        { "do": "store", "slot": 7 },
+        { "do": "select", "text": "s8" },
+        { "do": "store", "slot": 8 },
+        { "do": "select", "text": "s9" },
+        { "do": "store", "slot": 9 }
+      ],
+      "expect": {
+        "slots": {
+          "0": "s0",
+          "1": "s1",
+          "2": "s2",
+          "3": "s3",
+          "4": "s4",
+          "5": "s5",
+          "6": "s6",
+          "7": "s7",
+          "8": "s8",
+          "9": "s9"
+        }
+      }
+    },
+    {
+      "id": "SLOT-4.all-origin-types",
+      "rules": ["SLOT-4"],
+      "steps": [
+        { "do": "select", "text": "sel-text" },
+        { "do": "store", "slot": 0 },
+        { "do": "copy", "text": "clip-text" },
+        { "do": "store", "slot": 1, "trigger": "cli" },
+        { "do": "assign", "slot": 2, "text": "typed" },
+        { "do": "launch", "presets": { "3": "preset-val" } },
+        { "do": "assign", "slot": 4, "text": "first" },
+        { "do": "assign", "slot": 4, "text": "second" },
+        { "do": "restore", "slot": 4, "index": 1 }
+      ],
+      "expect": {
+        "origins": {
+          "0": "selection",
+          "1": "clipboard",
+          "2": "assigned",
+          "3": "preset",
+          "4": "restored"
+        }
+      }
     }
   ]
 }
