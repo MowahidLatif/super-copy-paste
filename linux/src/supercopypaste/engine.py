@@ -14,6 +14,11 @@ from .history import HistoryStore
 from .platform.base import Backend, InjectionError
 from .slots import SlotStore
 
+# TYPE_CHECKING guard keeps the import from creating a circular dependency at runtime.
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from .license import LicenseManager
+
 
 def _safe(fn: Callable, default=None):
     try:
@@ -244,11 +249,12 @@ class SlotCoordinator:
     """
 
     def __init__(self, engine: Engine, busy_behavior: str = "wait", wait_timeout_ms: int = 3000,
-                 max_pending: int = 5):
+                 max_pending: int = 5, license: "LicenseManager | None" = None):
         self.engine = engine
         self.busy_behavior = busy_behavior
         self.wait_timeout = wait_timeout_ms / 1000
         self.max_pending = max_pending
+        self._license = license
         self._cv = threading.Condition()
         self._pending: deque[Job] = deque()
         self._active: Job | None = None
@@ -325,6 +331,10 @@ class SlotCoordinator:
 
     def _execute(self, job: Job) -> Event:
         e = self.engine
+        if job.action == "paste" and self._license and not self._license.paste_allowed():
+            return e._error(ev.E_LICENSE_REQUIRED,
+                            "Trial ended — upgrade to continue pasting",
+                            slotIndex=job.slot, trigger=job.trigger)
         if job.action == "store":
             return e.store(job.slot, trigger=job.trigger, held_mods=job.held_mods)
         if job.action == "paste":

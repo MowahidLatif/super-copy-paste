@@ -48,8 +48,16 @@ IMAGE_PREFS = ("image/png", "image/jpeg", "image/bmp", "image/tiff")
 
 
 def best_restore_target(targets: list[str], text_targets: tuple[str, ...]) -> str | None:
-    """These tools can only re-offer ONE format, so choose the most useful one:
-    plain text if any (what nearly every app asks for), else an image, else anything."""
+    """Pick the single MIME type to restore after a paste (PASTE-5 — restore the snapshot).
+
+    Both xclip (X11) and wl-clipboard (Wayland) can only serve ONE format per clipboard
+    ownership.  This is an architectural constraint of the external tools, not a bug.
+    We therefore prioritise: plain text (what every app asks for first) → image → anything
+    else.  A rich clipboard that originally held HTML+text is restored as plain text; the
+    original multi-format content remains in the OS clipboard history (the snapshot we
+    wrote was tagged transient so managers don't re-record it, but the user's prior entry
+    is still there).  Replacing xclip/wl-clipboard with a native X11/Wayland library
+    would remove this limitation but is out of scope for v1."""
     for t in text_targets:
         if t in targets:
             return t

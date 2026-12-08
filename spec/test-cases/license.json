@@ -1,0 +1,43 @@
+{
+  "cases": [
+    {
+      "id": "LIC-1.trial-active-allows-paste",
+      "rules": ["LIC-1", "LIC-2"],
+      "steps": [
+        { "do": "assign", "slot": 0, "text": "hello" },
+        { "do": "paste", "slot": 0 }
+      ],
+      "expect": {
+        "pasted": ["hello"]
+      }
+    },
+    {
+      "id": "LIC-2.trial-expired-blocks-paste",
+      "rules": ["LIC-2"],
+      "steps": [
+        { "do": "assign", "slot": 0, "text": "blocked" },
+        { "do": "set_trial", "days_elapsed": 8 },
+        {
+          "do": "paste",
+          "slot": 0,
+          "expect": { "type": "ERROR", "errorCode": "license_required" }
+        }
+      ],
+      "expect": {
+        "pasted": []
+      }
+    },
+    {
+      "id": "LIC-2.store-still-works-after-trial",
+      "rules": ["LIC-2"],
+      "steps": [
+        { "do": "set_trial", "days_elapsed": 8 },
+        { "do": "copy", "text": "stored text" },
+        { "do": "store", "slot": 1, "expect": { "type": "STORE" } }
+      ],
+      "expect": {
+        "slots": { "1": "stored text" }
+      }
+    }
+  ]
+}

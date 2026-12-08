@@ -29,6 +29,7 @@ E_PERMISSION = "permission_missing"
 E_SLOT_LOCKED = "slot_locked"
 E_INTERNAL = "internal_error"
 E_HOTKEYS_UNAVAILABLE = "hotkeys_unavailable"
+E_LICENSE_REQUIRED = "license_required"
 
 PREVIEW_CHARS = 60
 

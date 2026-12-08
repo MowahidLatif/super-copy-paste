@@ -23,6 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pyinstaller>=6"]
+gui = ["pystray>=0.19", "pillow>=10"]
 
 [project.scripts]
 supercopypaste = "supercopypaste.cli:main"

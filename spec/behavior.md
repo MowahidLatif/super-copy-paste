@@ -119,7 +119,7 @@ prompts. Numbers in `code` are defaults, configurable where data-formats.md says
   `clipboard_not_text`, `clipboard_unavailable`, `secure_input_blocked`,
   `paste_injection_failed`, `permission_missing`, `restore_skipped_clipboard_changed`,
   `restore_failed`, `hotkey_conflict`, `slot_locked`, `internal_error`,
-  `hotkeys_unavailable`.
+  `hotkeys_unavailable`, `license_required`.
 - **EVENT-4** Events go to a local log (rotated at 5 MB, one backup) and to the window
   (live), and are never sent anywhere else.
 
@@ -129,3 +129,23 @@ prompts. Numbers in `code` are defaults, configurable where data-formats.md says
   with "already running".
 - **ENGINE-2** Closing the window never stops the engine; quitting from the menu bar/tray does.
 - **ENGINE-3** Hotkeys keep working when the window is closed.
+
+## Menu bar (macOS) / system tray (Windows, Linux)
+
+- **MENU-1** A tray icon is present whenever the engine is running. Clicking it shows a
+  list of slots 0–9 with short previews (or "empty"); clicking a slot pastes it into the
+  previously focused app.
+- **MENU-2** The menu contains: **Open SuperCopyPaste**, **Pause Hotkeys** / **Resume
+  Hotkeys**, **Buy / License…**, **Quit**. Pausing suspends only the SuperCopyPaste slot
+  hotkeys (store/paste for slots 0–9); normal OS clipboard shortcuts (⌘C/V, Ctrl+C/V) are
+  not registered by this app and are unaffected in all cases.
+- **MENU-3** macOS: the app has no Dock icon (LSUIElement agent app); the window appears
+  in the app switcher only while open.
+
+## Trial and licensing
+
+- **LIC-1** 7 days of full use from the first launch on a computer. No account, email, or
+  card required. Trial state is stored locally (platform data dir) and survives a restart.
+- **LIC-2** After the trial, **paste is locked**: paste operations return ERROR
+  `license_required`. Store, the window, history, and slots keep working so no data is
+  lost. The error message reads "Trial ended — upgrade to continue pasting".

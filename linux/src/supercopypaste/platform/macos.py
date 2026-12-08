@@ -139,10 +139,14 @@ class MacInjector:
         for m in combo.modifiers:
             flags |= FLAGS[m] | DEVICE_BITS[m]
         with objc.autorelease_pool():
-            src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateCombinedSessionState)
+            # kCGEventSourceStatePrivate gives the synthesized event a fresh modifier
+            # bitmask with no inherited state from physically held keys (PASTE-5).
+            # Previously used kCGEventSourceStateCombinedSessionState which could
+            # allow a held Ctrl to bleed into the synthesized ⌘V (arriving as ⌃⌘V).
+            src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStatePrivate)
             for down in (True, False):
                 e = Quartz.CGEventCreateKeyboardEvent(src, kc, down)
-                Quartz.CGEventSetFlags(e, flags)  # replaces, not merges: held ⌃ is dropped
+                Quartz.CGEventSetFlags(e, flags)  # replaces, not merges
                 Quartz.CGEventPost(Quartz.kCGSessionEventTap, e)
 
 

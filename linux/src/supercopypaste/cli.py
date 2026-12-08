@@ -12,6 +12,8 @@ from datetime import datetime
 
 from . import __version__, ipc, paths
 from .config import ConfigError, Config, default_config_text, load_config
+from .license import LicenseManager
+from .tray import TrayController
 from .engine import Engine, Job, SlotCoordinator
 from .events import (ConsolePrinter, Event, EventBus, EventRing, JsonlFileLogger, content_hash,
                      format_event, make_preview, _use_color)
@@ -93,8 +95,20 @@ def cmd_run(args) -> int:
     stop = threading.Event()
     # The central save/paste mechanism: hotkeys, CLI and UI all go through it, so only
     # one slot is ever being saved or pasted and every other slot waits (or is refused).
+    license_mgr = LicenseManager(paths.license_file())
     coordinator = SlotCoordinator(engine, busy_behavior=cfg.busy_behavior,
-                                  wait_timeout_ms=cfg.lock_wait_timeout_ms)
+                                  wait_timeout_ms=cfg.lock_wait_timeout_ms,
+                                  license=license_mgr)
+
+    def _open_panel_fn():
+        try:
+            spawn_detached(panel_command())
+        except OSError as e:
+            print(f"  could not open the control window: {e}", file=sys.stderr)
+
+    tray = TrayController(coordinator, slots, stop, _open_panel_fn)
+    tray_thread = threading.Thread(target=tray.run, name="scp-tray", daemon=True)
+    tray_thread.start()
 
     def handle(req: dict) -> dict:
         cmd = req.get("cmd")
@@ -177,11 +191,16 @@ def cmd_run(args) -> int:
         print("Running. Press Ctrl+C to quit." if sys.stdin and sys.stdin.isatty() else "Running.", flush=True)
         engine.info(f"started (backend={backend.name})")
 
+    def _hotkey_cb(action: str, slot: int, mods: frozenset) -> None:
+        if tray.paused.is_set():
+            return   # slot hotkeys suspended; OS Ctrl+C/V / ⌘C/V are unaffected
+        coordinator(action, slot, mods)
+
     try:
         if backend.hotkeys and cfg.hotkeys_enabled and not args.no_hotkeys:
             try:
                 backend.hotkeys.run({"store": cfg.store_mods, "paste": cfg.paste_mods},
-                                    coordinator, stop, on_ready)
+                                    _hotkey_cb, stop, on_ready)
             except HotkeyError as e:
                 print(f"\nHotkeys unavailable: {e}", file=sys.stderr)
                 engine._error("hotkeys_unavailable", str(e))

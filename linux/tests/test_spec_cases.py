@@ -11,6 +11,7 @@ from supercopypaste.config import parse_config
 from supercopypaste.engine import Engine, Job, SlotCoordinator
 from supercopypaste.events import EventBus
 from supercopypaste.history import HistoryStore
+from supercopypaste.license import LicenseManager
 from supercopypaste.panel_api import PanelAPI, PanelContext
 from supercopypaste.events import EventRing
 from supercopypaste.platform.fake import make_backend
@@ -76,8 +77,17 @@ class Rig:
         # copy polling uses the injected sleep; keep it real but tiny so timeouts still elapse
         self.engine = Engine(cfg, self.b, self.slots, bus, sleep=lambda s: time.sleep(min(s, 0.001)),
                              history=HistoryStore(tmp / "history.json", per_slot=cfg.history_per_slot))
+        # License manager with a fixed "now" so tests are time-independent by default.
+        # set_trial steps call debug_set_elapsed() to simulate elapsed time.
+        self._fixed_now = [time.time()]
+        import datetime as _dt
+        self.license = LicenseManager(
+            tmp / "license.json",
+            _now_fn=lambda: _dt.datetime.fromtimestamp(self._fixed_now[0], tz=_dt.timezone.utc),
+        )
         self.coord = SlotCoordinator(self.engine, busy_behavior=cfg.busy_behavior,
-                                     wait_timeout_ms=cfg.lock_wait_timeout_ms)
+                                     wait_timeout_ms=cfg.lock_wait_timeout_ms,
+                                     license=self.license)
         self.panel = PanelAPI(PanelContext(self.coord, self.slots, self.engine.history,
                                            PresetStore(tmp / "presets.json"), ring, {}, False, "fake",
                                            cfg.store_mode, write_clipboard=self.engine.copy_to_clipboard))
@@ -118,6 +128,8 @@ class Rig:
                 inj.on_send = None
                 clip.user_copies(text)
             inj.on_send = once
+        elif do == "set_trial":
+            self.license.debug_set_elapsed(s["days_elapsed"])
         elif do in ("store", "paste"):
             return self.coord.run(Job(do, s["slot"], s.get("trigger", "hotkey")))
         elif do == "assign":

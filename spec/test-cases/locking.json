@@ -67,6 +67,30 @@
       }
     },
     {
+      "id": "LOCK-1.two-pastes-clipboard-preserved",
+      "rules": ["LOCK-1", "PASTE-7"],
+      "steps": [
+        { "do": "assign", "slot": 1, "text": "first" },
+        { "do": "assign", "slot": 2, "text": "second" },
+        { "do": "copy", "text": "original" },
+        { "do": "hold_next_paste" },
+        { "do": "press", "action": "paste", "slot": 1 },
+        { "do": "wait_busy" },
+        { "do": "press", "action": "paste", "slot": 2 },
+        {
+          "do": "expect_lock",
+          "active": { "action": "paste", "slot": 1 },
+          "pending": [2]
+        },
+        { "do": "release" },
+        { "do": "wait_idle" }
+      ],
+      "expect": {
+        "pasted": ["first", "second"],
+        "clipboard": "original"
+      }
+    },
+    {
       "id": "LOCK-4.queue-overflow-rejected",
       "rules": ["LOCK-4"],
       "steps": [

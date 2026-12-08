@@ -54,6 +54,10 @@ def ipc_key_file() -> Path:
     return data_dir() / "ipc.key"
 
 
+def license_file() -> Path:
+    return data_dir() / "license.json"
+
+
 def ipc_address() -> str:
     """Named pipe on Windows, Unix socket elsewhere."""
     if (o := _home_override()) and sys.platform != "win32":
