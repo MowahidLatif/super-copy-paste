@@ -114,7 +114,14 @@ class LicenseManager:
     # ---- test helpers -------------------------------------------------------
 
     def debug_set_elapsed(self, days: float) -> None:
-        """Test-only: backdate first_launch so the trial appears to have elapsed ``days``."""
+        """Test-only: backdate first_launch so the trial appears to have elapsed ``days``.
+
+        Raises RuntimeError if called outside a pytest session so it can never
+        corrupt the real license file at runtime.
+        """
+        import os
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            raise RuntimeError("debug_set_elapsed() must only be called from tests")
         backdated = self._now_fn() - timedelta(days=days)
         self._data["trial_start"] = backdated.isoformat()
         self._save()
