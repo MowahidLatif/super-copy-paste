@@ -41,6 +41,8 @@ def _toml(cfg: dict) -> str:
               f"wait_timeout_ms = {cfg.get('wait_timeout_ms', 3000)}",
               "[history]", f"per_slot = {cfg.get('history_per_slot', 25)}",
               "[privacy]", f"show_previews = {q(cfg.get('show_previews', False))}"]
+    if "store_mods" in cfg:
+        lines += ["[hotkeys]", f"store = {q(cfg['store_mods'])}", f"paste = {q(cfg['paste_mods'])}"]
     for app, o in (cfg.get("apps") or {}).items():
         lines.append(f"[apps.{json.dumps(app)}]")
         for k, v in o.items():
@@ -80,6 +82,15 @@ class Rig:
                                            PresetStore(tmp / "presets.json"), ring, {}, False, "fake",
                                            cfg.store_mode, write_clipboard=self.engine.copy_to_clipboard))
         self.gate: threading.Event | None = None
+        # Wire FakeHotkeys so press_hotkey steps exercise the full dispatch chain.
+        self._hk_stop = threading.Event()
+        threading.Thread(
+            target=self.b.hotkeys.run,
+            args=({"store": cfg.store_mods, "paste": cfg.paste_mods},
+                  self.coord, self._hk_stop, lambda _: None),
+            daemon=True,
+        ).start()
+        self.b.hotkeys.ready.wait(2.0)
 
     def step(self, s: dict):
         do = s["do"]
@@ -130,6 +141,10 @@ class Rig:
         elif do == "press":
             job = self.coord.submit(Job(s["action"], s["slot"], "hotkey"))
             return job.result if job.done.is_set() else None
+        elif do == "press_hotkey":
+            # Exercises the full FakeHotkeys → coordinator → engine chain.
+            # Async: always follow with wait_idle (or wait_busy for concurrency tests).
+            self.b.hotkeys.press(s["action"], s["slot"])
         elif do == "wait_busy":
             assert _wait(lambda: self.coord.state()["active"] is not None), "never became busy"
         elif do == "wait_idle":
@@ -154,6 +169,7 @@ class Rig:
     def close(self):
         if self.gate:
             self.gate.set()
+        self._hk_stop.set()
         self.coord.close()
 
 

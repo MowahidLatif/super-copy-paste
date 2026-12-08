@@ -33,7 +33,9 @@ until these pass there.
 ### `config` (all optional)
 
 `store_mode`, `copy_timeout_ms`, `busy_behavior`, `wait_timeout_ms`, `history_per_slot`,
-`show_previews`, and `apps: {"<app id>": {"copy_keys", "store_mode", "keys"}}`.
+`show_previews`, `store_mods`, `paste_mods` (required for `press_hotkey` steps, e.g.
+`"ctrl+alt"` and `"ctrl+shift+alt"`), and
+`apps: {"<app id>": {"copy_keys", "store_mode", "keys"}}`.
 Restore and pre-paste delays are 0 in tests.
 
 ### Steps
@@ -62,6 +64,7 @@ Restore and pre-paste delays are 0 in tests.
 | `{"do": "release"}` | Let a held paste finish. |
 | `{"do": "sleep", "ms": 300}` | Real time passes. |
 | `{"do": "clear_history", "slot": 3}` | Clear history for one slot (`slot` omitted = all slots). |
+| `{"do": "press_hotkey", "action": "store", "slot": 3}` | Fire a hotkey through the full FakeHotkeys → coordinator → engine chain. **Async** — always follow with `wait_idle`. Requires `store_mods` and `paste_mods` in `config`. |
 
 Any step that produces a result may carry `"expect"`: `type`, `captured`, `errorCode`,
 `status` (subset match on the returned event).
