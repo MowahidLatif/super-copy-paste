@@ -54,25 +54,48 @@ def test_macos_injector_uses_private_source(monkeypatch):
 
 
 def _stub_macos_injector_uses_private_source_stub():
-    """Verify the source-state constant in macos.py without real PyObjC."""
-    import ast, textwrap
+    """Verify the source-state constant in macos.py without real PyObjC.
+
+    Uses AST inspection so comments mentioning historical constant names
+    don't trigger false failures.
+    """
+    import ast
     from pathlib import Path
 
     src_file = Path(__file__).resolve().parents[1] / "src" / "supercopypaste" / "platform" / "macos.py"
-    source = src_file.read_text(encoding="utf-8")
+    tree = ast.parse(src_file.read_text(encoding="utf-8"))
 
-    # Find the CGEventSourceCreate(...) call inside MacInjector.send.
-    # We just check that kCGEventSourceStatePrivate appears as the argument,
-    # and kCGEventSourceStateCombinedSessionState does NOT.
-    assert "kCGEventSourceStatePrivate" in source, (
-        "MacInjector.send() must pass kCGEventSourceStatePrivate to CGEventSourceCreate"
+    # Find MacInjector.send in the AST.
+    macos_injector = next(
+        (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == "MacInjector"),
+        None,
     )
-    assert "kCGEventSourceStateCombinedSessionState" not in source, (
-        "MacInjector.send() must NOT use kCGEventSourceStateCombinedSessionState (may inherit held mods)"
+    assert macos_injector is not None, "MacInjector class not found in macos.py"
+
+    send_method = next(
+        (n for n in ast.walk(macos_injector) if isinstance(n, ast.FunctionDef) and n.name == "send"),
+        None,
     )
-    assert "kCGEventSourceStateHIDSystemState" not in source, (
-        "MacInjector.send() must NOT use kCGEventSourceStateHIDSystemState (may inherit held mods)"
-    )
+    assert send_method is not None, "MacInjector.send() not found in macos.py"
+
+    # Collect all CGEventSourceCreate(…) calls in send().
+    create_calls = [
+        n for n in ast.walk(send_method)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "CGEventSourceCreate"
+    ]
+    assert create_calls, "CGEventSourceCreate not called in MacInjector.send()"
+
+    for call_node in create_calls:
+        assert call_node.args, "CGEventSourceCreate called with no arguments"
+        arg = call_node.args[0]
+        assert (
+            isinstance(arg, ast.Attribute) and arg.attr == "kCGEventSourceStatePrivate"
+        ), (
+            f"CGEventSourceCreate must receive kCGEventSourceStatePrivate; "
+            f"got: {ast.unparse(arg)!r}"
+        )
 
 
 # ---------------------------------------------------------------------------
