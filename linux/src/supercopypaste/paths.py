@@ -6,9 +6,12 @@ handy for running a second, throwaway instance).
 from __future__ import annotations
 
 import getpass
+import hashlib
 import os
 import sys
 from pathlib import Path
+
+_AF_UNIX_MAXLEN = 104  # macOS limit; Linux is 108 — use the stricter bound
 
 APP_DIR_NAME = "SuperCopyPaste"
 
@@ -60,12 +63,15 @@ def license_file() -> Path:
 
 def ipc_address() -> str:
     """Named pipe on Windows, Unix socket elsewhere."""
-    if (o := _home_override()) and sys.platform != "win32":
-        return str(o / "ipc.sock")
     if sys.platform == "win32":
         suffix = "-test" if _home_override() else ""
         return rf"\\.\pipe\supercopypaste-{getpass.getuser()}{suffix}"
-    return str(data_dir() / "ipc.sock")
+    path = str(data_dir() / "ipc.sock")
+    if len(path.encode()) < _AF_UNIX_MAXLEN:
+        return path
+    # data_dir path too long for AF_UNIX; fall back to a hash-keyed /tmp socket.
+    h = hashlib.sha256(path.encode()).hexdigest()[:10]
+    return f"/tmp/scp_{h}.sock"
 
 
 def ensure_private_dir(path: Path) -> Path:
