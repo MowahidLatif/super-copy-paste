@@ -101,7 +101,8 @@ kbd{font:600 .85em/1 "Hanken Grotesk",system-ui,sans-serif;background:var(--card
 
 <style>
 .demo{background:var(--plane);padding:clamp(20px,3vw,40px) max(5vw,16px) clamp(24px,3.5vw,48px)}
-.stage{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(14px,2.4vw,32px)}
+.stage{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr 280px;gap:clamp(14px,2.4vw,28px);align-items:start}
+.stage-wins{grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2.4vw,28px)}
 .win{background:var(--card);border-radius:12px;border:1px solid var(--line);overflow:hidden}
 .win .bar{display:flex;align-items:center;gap:7px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mute)}
 .win .bar b{width:11px;height:11px;border-radius:50%;background:var(--plane)}
@@ -112,32 +113,73 @@ kbd{font:600 .85em/1 "Hanken Grotesk",system-ui,sans-serif;background:var(--card
 .out{display:block;min-height:1.7em;margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--plane2);font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14px}
 .caret{display:inline-block;width:2px;height:1.1em;background:var(--ink);vertical-align:-3px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
-.say{max-width:1240px;margin:18px auto 14px;display:flex;align-items:center;gap:12px;font-size:17px;font-weight:600;min-height:44px;flex-wrap:wrap}
-.say kbd{font-size:16px;background:var(--hi);color:var(--hiink);border-color:#b8a600}
-.keys{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(6px,1vw,12px)}
+.keys{max-width:1240px;margin:clamp(14px,2vw,20px) auto 0;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(6px,1vw,12px)}
 .key{background:var(--card);border:1px solid var(--line);border-bottom:5px solid var(--line);border-radius:10px;padding:10px 10px 12px;min-height:118px;display:flex;flex-direction:column;gap:6px;transition:transform .2s,background .2s,border-color .2s}
 .key .n{font-weight:800;font-size:22px;line-height:1}
 .key .v{font-size:12.5px;line-height:1.35;color:var(--mute);overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .key.empty .v{font-style:italic;opacity:.7}
 .key.hot{background:var(--hi);border-color:#b8a600;transform:translateY(-4px)}
 .key.hot .n,.key.hot .v{color:var(--hiink)}
-.sample{max-width:1240px;margin:12px auto 0;font-size:13px;color:var(--mute)}
-@media(max-width:760px){.stage{grid-template-columns:minmax(0,1fr)}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}.key{min-height:0;flex-direction:row;align-items:center;gap:10px;padding:10px 12px}.key .n{font-size:20px;flex:none;width:16px}.key .v{font-size:13px;-webkit-line-clamp:1;overflow-wrap:normal;white-space:nowrap;text-overflow:ellipsis;display:block}.key.hot{transform:none}}
+.walk{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 18px;display:flex;flex-direction:column;gap:10px;align-self:start}
+.walk-num{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:0}
+.walk-total{opacity:.6}
+.walk-title{font-size:15px;font-weight:800;margin:0;min-height:2.6em;line-height:1.3}
+.walk-desc{font-size:13.5px;line-height:1.6;color:var(--mute);margin:0;min-height:4.5em}
+.walk-dots{display:flex;gap:6px;margin:2px 0}
+.walk-dot{width:7px;height:7px;border-radius:50%;background:var(--line);transition:background .25s,transform .2s;flex-shrink:0}
+.walk-dot.active{background:var(--hi);transform:scale(1.35)}
+.walk-dot.done{background:var(--mute);opacity:.5}
+.walk-btns{display:flex;gap:8px}
+.walk-btn{flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--plane2);color:var(--ink);font:600 13px/1 "Hanken Grotesk",system-ui,sans-serif;cursor:pointer;transition:background .15s,border-color .15s}
+.walk-btn:hover{background:var(--plane);border-color:var(--mute)}
+.walk-btn:disabled{opacity:.35;cursor:default;pointer-events:none}
+.walk-btn-next{background:var(--hi);color:var(--hiink);border-color:#b8a600}
+.walk-btn-next:hover{background:#ffe900}
+.walk-auto-label{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mute);cursor:pointer;user-select:none}
+@media(max-width:900px){
+  .stage{grid-template-columns:1fr 1fr}
+  .stage-wins{grid-column:span 2}
+  .walk{grid-column:span 2;flex-direction:row;flex-wrap:wrap;align-items:flex-start;gap:8px 16px}
+  .walk-num,.walk-title{flex:0 0 100%}
+  .walk-desc{flex:1 1 55%;min-height:0}
+  .walk-dots,.walk-btns,.walk-auto-label{flex:0 0 auto;align-self:center}
+}
+@media(max-width:760px){
+  .stage,.stage-wins{grid-template-columns:minmax(0,1fr)}
+  .stage-wins,.walk{grid-column:span 1}
+  .walk{flex-direction:column}
+  .keys{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .key{min-height:0;flex-direction:row;align-items:center;gap:10px;padding:10px 12px}
+  .key .n{font-size:20px;flex:none;width:16px}
+  .key .v{font-size:13px;-webkit-line-clamp:1;overflow-wrap:normal;white-space:nowrap;text-overflow:ellipsis;display:block}
+  .key.hot{transform:none}
+}
 </style>
 <section class="demo" aria-label="How SuperCopyPaste works, animated">
   <div class="stage">
-    <div class="win">
-      <div class="bar"><b></b><b></b><b></b><span>Support ticket #48219</span></div>
-      <div class="doc">Customer asked when the parcel arrives. Tracking: <span class="sel" id="selA">1Z 999 AA1 0123 4567 84</span>. Delivery is expected <span class="sel" id="selB">Thursday before 5 p.m.</span></div>
+    <div class="stage-wins">
+      <div class="win">
+        <div class="bar"><b></b><b></b><b></b><span>Support ticket #48219</span></div>
+        <div class="doc">Customer asked when the parcel arrives. Tracking: <span class="sel" id="selA">1Z 999 AA1 0123 4567 84</span>. Delivery is expected <span class="sel" id="selB">Thursday before 5 p.m.</span></div>
+      </div>
+      <div class="win">
+        <div class="bar"><b></b><b></b><b></b><span>Reply to customer</span></div>
+        <div class="doc">Hi Sam, thanks for your patience.<span class="out" id="out"></span></div>
+      </div>
     </div>
-    <div class="win">
-      <div class="bar"><b></b><b></b><b></b><span>Reply to customer</span></div>
-      <div class="doc">Hi Sam, thanks for your patience.<span class="out" id="out"></span></div>
-    </div>
+    <aside class="walk" aria-label="Demo walkthrough">
+      <p class="walk-num">Step <span id="walkN">1</span><span class="walk-total"> of 7</span></p>
+      <p class="walk-title" id="walkTitle"></p>
+      <p class="walk-desc" id="walkDesc" aria-live="polite"></p>
+      <div class="walk-dots" id="walkDots" aria-hidden="true"></div>
+      <div class="walk-btns">
+        <button class="walk-btn" id="btnPrev" aria-label="Previous step" disabled>‹ Prev</button>
+        <button class="walk-btn walk-btn-next" id="btnNext" aria-label="Next step">Next ›</button>
+      </div>
+      <label class="walk-auto-label"><input type="checkbox" id="chkAuto" checked> <span>Auto-play</span></label>
+    </aside>
   </div>
-  <p class="say" id="say" aria-live="polite">Select text, then press a slot key.</p>
   <div class="keys" id="keys"></div>
-  <p class="sample">Animated example with sample text.</p>
 </section>
 
 <style>
@@ -145,7 +187,8 @@ kbd{font:600 .85em/1 "Hanken Grotesk",system-ui,sans-serif;background:var(--card
 .step .art{height:120px;border-radius:12px;background:var(--plane2);display:grid;place-items:center;margin-bottom:18px}
 .step p{color:var(--mute);margin-top:8px}
 .step p kbd{color:var(--ink)}
-@media(max-width:760px){.how{grid-template-columns:minmax(0,1fr)}}
+.how-note{margin-top:28px;text-align:center;font-size:14px;color:var(--mute);max-width:600px;margin-left:auto;margin-right:auto}
+@media(max-width:760px){.how{grid-template-columns:minmax(0,1fr)}.step .art{height:auto;padding:16px 0}.step .art svg{width:100%;height:auto}}
 </style>
 <section class="band" id="how">
   <div class="wrap">
@@ -154,19 +197,20 @@ kbd{font:600 .85em/1 "Hanken Grotesk",system-ui,sans-serif;background:var(--card
       <div class="step">
         <div class="art"><svg width="220" height="80" viewBox="0 0 220 80" aria-hidden="true"><rect x="0" y="22" width="220" height="36" rx="6" fill="var(--card)" stroke="var(--line)"/><rect x="58" y="29" width="108" height="22" rx="3" fill="#7aa7ff"/><rect x="14" y="36" width="34" height="8" rx="4" fill="var(--line)"/><rect x="176" y="36" width="30" height="8" rx="4" fill="var(--line)"/></svg></div>
         <h3>1. Select</h3>
-        <p>Highlight anything you'll need again: an order number, an address, a reply you send ten times a day.</p>
+        <p>Highlight the text you'll need again — an order number, address, or reply you use every day. Nothing selected? It saves whatever is on your clipboard.</p>
       </div>
       <div class="step">
         <div class="art"><svg width="220" height="80" viewBox="0 0 220 80" aria-hidden="true"><g><rect x="10" y="14" width="56" height="52" rx="9" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/><rect x="82" y="14" width="56" height="52" rx="9" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/><rect x="154" y="10" width="56" height="52" rx="9" fill="#ffe600" stroke="#b8a600" stroke-width="2"/><text x="38" y="47" text-anchor="middle" font-size="20" font-weight="700" fill="var(--ink)">⌃</text><text x="110" y="47" text-anchor="middle" font-size="20" font-weight="700" fill="var(--ink)">⌥</text><text x="182" y="44" text-anchor="middle" font-size="22" font-weight="800" fill="#111110">3</text></g></svg></div>
         <h3>2. Press <kbd class="k-store">⌃⌥3</kbd></h3>
-        <p>It's saved in slot 3, without touching your clipboard. Nothing selected? It saves what you last copied instead.</p>
+        <p>Saved to slot 3 instantly. Your normal copy and paste — ⌘C, ⌘V, Ctrl+C, Ctrl+V — work exactly as before.</p>
       </div>
       <div class="step">
         <div class="art"><svg width="220" height="80" viewBox="0 0 220 80" aria-hidden="true"><rect x="0" y="16" width="220" height="48" rx="6" fill="var(--card)" stroke="var(--line)"/><rect x="14" y="30" width="72" height="8" rx="4" fill="var(--line)"/><rect x="14" y="44" width="124" height="10" rx="3" fill="#ffe600"/><rect x="141" y="42" width="2.5" height="14" fill="var(--ink)"/></svg></div>
         <h3>3. Press <kbd class="k-paste">⌃⌘3</kbd></h3>
-        <p>Slot 3 pastes into whatever app you're in. A slot keeps its value until you save something new into it, even after a restart.</p>
+        <p>Slot 3 is pasted into whatever app you're focused on. Slots persist across restarts — they stay put until you save something new into them.</p>
       </div>
     </div>
+    <p class="how-note">Hotkeys for all 10 slots (0–9) are assigned automatically on install — the app is ready to use the moment it opens. You can customise or pause any hotkey from the app at any time.</p>
   </div>
 </section>
 
@@ -349,36 +393,182 @@ kbd{font:600 .85em/1 "Hanken Grotesk",system-ui,sans-serif;background:var(--card
     {n: 0, v: ""}
   ];
   const keysEl = document.getElementById("keys");
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const drawKeys = hot => {
-    keysEl.innerHTML = slots.map(s => `<div class="key${s.v ? "" : " empty"}${s.n === hot ? " hot" : ""}"><span class="n">${s.n}</span><span class="v">${s.v ? esc(s.v) : "empty"}</span></div>`).join("");
-  };
+  const out    = document.getElementById("out");
+  const selA   = document.getElementById("selA");
+  const selB   = document.getElementById("selB");
+  const esc    = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const k      = () => KEYS[os];
 
-  const say = document.getElementById("say");
-  const out = document.getElementById("out");
-  const selA = document.getElementById("selA");
-  const selB = document.getElementById("selB");
-  const k = () => KEYS[os];
-  const steps = [
-    () => { selA.classList.add("on"); say.innerHTML = "Select the tracking number…"; drawKeys(); },
-    () => { slots[2].v = selA.textContent; drawKeys(3); say.innerHTML = `<kbd>${k().store}3</kbd> saved to slot 3. Your clipboard didn't change.`; },
-    () => { selA.classList.remove("on"); selB.classList.add("on"); say.innerHTML = "…and the delivery time."; drawKeys(); },
-    () => { slots[5].v = selB.textContent; drawKeys(6); say.innerHTML = `<kbd>${k().store}6</kbd> saved to slot 6.`; },
-    () => { selB.classList.remove("on"); out.innerHTML = '<span class="caret"></span>'; say.innerHTML = "Switch to your reply."; drawKeys(); },
-    () => { out.innerHTML = esc(slots[2].v) + ' <span class="caret"></span>'; drawKeys(3); say.innerHTML = `<kbd>${k().paste}3</kbd> pasted slot 3.`; },
-    () => { out.innerHTML = esc(slots[2].v) + ", arriving " + esc(slots[5].v) + ' <span class="caret"></span>'; drawKeys(6); say.innerHTML = `<kbd>${k().paste}6</kbd> pasted slot 6. Two pastes, no switching back.`; },
-    () => { slots[2].v = ""; slots[5].v = ""; out.innerHTML = ""; drawKeys(); say.innerHTML = "Select text, then press a slot key."; }
+  // Persistent slot card DOM so CSS transitions (.key) fire correctly
+  function initKeys() {
+    keysEl.innerHTML = "";
+    slots.forEach(s => {
+      const d = document.createElement("div");
+      d.className = "key" + (s.v ? "" : " empty");
+      d.id = "slotcard" + s.n;
+      d.innerHTML = `<span class="n">${s.n}</span><span class="v">${s.v ? esc(s.v) : "empty"}</span>`;
+      keysEl.appendChild(d);
+    });
+  }
+  function setSlotValue(slotN, text) {
+    const el = document.getElementById("slotcard" + slotN);
+    if (!el) return;
+    el.querySelector(".v").textContent = text || "empty";
+    el.classList.toggle("empty", !text);
+  }
+  function setSlotHot(slotN) {
+    keysEl.querySelectorAll(".key.hot").forEach(e => e.classList.remove("hot"));
+    if (slotN != null) {
+      const el = document.getElementById("slotcard" + slotN);
+      if (el) el.classList.add("hot");
+    }
+  }
+
+  // Typed output with caret
+  let outText = "", showCursor = false, cancelType = false;
+  function renderOut() {
+    out.innerHTML = esc(outText) + (showCursor ? ' <span class="caret"></span>' : "");
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const raf   = ()  => new Promise(r => requestAnimationFrame(r));
+  async function typeInto(target, fromIdx, speed) {
+    fromIdx = fromIdx || 0; speed = speed || 35;
+    cancelType = false;
+    for (let i = fromIdx; i < target.length; i++) {
+      if (cancelType) { outText = target; renderOut(); return; }
+      outText = target.slice(0, i + 1);
+      renderOut();
+      await sleep(speed);
+    }
+    outText = target; renderOut();
+  }
+
+  // Full visual state at each of the 7 steps (source of truth for snapshots)
+  const tracking = selA.textContent;
+  const delivery  = selB.textContent;
+  const STATES = [
+    {selA:true,  selB:false, s3:"",        s6:"",       out:"",                                   hot:null, cursor:false},
+    {selA:true,  selB:false, s3:tracking,  s6:"",       out:"",                                   hot:3,    cursor:false},
+    {selA:false, selB:true,  s3:tracking,  s6:"",       out:"",                                   hot:null, cursor:false},
+    {selA:false, selB:true,  s3:tracking,  s6:delivery, out:"",                                   hot:6,    cursor:false},
+    {selA:false, selB:false, s3:tracking,  s6:delivery, out:"",                                   hot:null, cursor:true },
+    {selA:false, selB:false, s3:tracking,  s6:delivery, out:tracking,                             hot:3,    cursor:true },
+    {selA:false, selB:false, s3:tracking,  s6:delivery, out:tracking + ", arriving " + delivery,  hot:6,    cursor:true },
   ];
+  const DWELL = [1200, 1800, 1200, 1800, 900, 1200, 2800];
+
+  function walkData(i) {
+    const kk = k();
+    return [
+      {title:"Select the tracking number",     desc:"Highlight any snippet. Your normal clipboard stays completely untouched."},
+      {title:kk.store+"3 — saved to slot 3",   desc:"The snippet is in slot 3. Normal copy/paste still works as before."},
+      {title:"Select the delivery window",     desc:"Back in the ticket, highlight a second snippet. Still no clipboard change."},
+      {title:kk.store+"6 — saved to slot 6",   desc:"Two snippets ready. Clipboard still holds whatever it held."},
+      {title:"Switch to the reply window",     desc:"Move to the reply. Slots persist until you clear them."},
+      {title:kk.paste+"3 — paste slot 3",      desc:"The tracking number appears at the cursor. One keystroke, no switching back."},
+      {title:kk.paste+"6 — paste slot 6",      desc:"Delivery window appended. Two pastes, two keystrokes. Clipboard still intact."},
+    ][i];
+  }
+
+  // Walkthrough panel elements
+  const walkN     = document.getElementById("walkN");
+  const walkTitle = document.getElementById("walkTitle");
+  const walkDesc  = document.getElementById("walkDesc");
+  const walkDots  = document.getElementById("walkDots");
+  const btnPrev   = document.getElementById("btnPrev");
+  const btnNext   = document.getElementById("btnNext");
+  const chkAuto   = document.getElementById("chkAuto");
+
+  function updateWalk() {
+    const w = walkData(stepIdx);
+    walkN.textContent     = stepIdx + 1;
+    walkTitle.textContent = w.title;
+    walkDesc.textContent  = w.desc;
+    btnPrev.disabled      = (stepIdx === 0);
+    walkDots.innerHTML    = "";
+    STATES.forEach((_, di) => {
+      const dot = document.createElement("span");
+      dot.className = "walk-dot" + (di === stepIdx ? " active" : di < stepIdx ? " done" : "");
+      walkDots.appendChild(dot);
+    });
+  }
+
+  // Instant state snapshot (no transitions) — used by Prev and loop reset
+  function applySnapshot(st) {
+    selA.classList.toggle("on", st.selA);
+    selB.classList.toggle("on", st.selB);
+    setSlotValue(3, st.s3);
+    setSlotValue(6, st.s6);
+    setSlotHot(st.hot);
+    showCursor = st.cursor; outText = st.out; renderOut();
+  }
+
+  // Main step runner
+  let stepIdx = 0, autoplay = true, stepTimer = null;
+
+  async function goTo(idx, animate) {
+    cancelType = true;
+    clearTimeout(stepTimer);
+    stepIdx = ((idx % STATES.length) + STATES.length) % STATES.length;
+    const st = STATES[stepIdx];
+
+    if (!animate) {
+      // Suppress CSS transitions for one frame then restore
+      const noT = document.createElement("style");
+      noT.id = "_notransit";
+      noT.textContent = "*{transition:none!important}";
+      document.head.appendChild(noT);
+      applySnapshot(st);
+      await raf();
+      const s2 = document.getElementById("_notransit");
+      if (s2) s2.remove();
+    } else {
+      selA.classList.toggle("on", st.selA);
+      selB.classList.toggle("on", st.selB);
+      setSlotValue(3, st.s3);
+      setSlotValue(6, st.s6);
+      setSlotHot(st.hot);
+      showCursor = st.cursor;
+      // Type from current position if the target extends current outText; otherwise retype
+      const startLen = (outText.length <= st.out.length && st.out.startsWith(outText)) ? outText.length : 0;
+      if (st.out !== outText) {
+        if (startLen === 0) { outText = ""; renderOut(); }
+        await typeInto(st.out, startLen, 35);
+      } else {
+        renderOut();
+      }
+    }
+
+    updateWalk();
+
+    if (autoplay) {
+      const nextIdx = (stepIdx + 1) % STATES.length;
+      stepTimer = setTimeout(() => goTo(nextIdx, true), DWELL[stepIdx] + (nextIdx === 0 ? 400 : 0));
+    }
+  }
+
+  btnNext.addEventListener("click", () => goTo(stepIdx + 1, true));
+  btnPrev.addEventListener("click", () => { if (stepIdx > 0) goTo(stepIdx - 1, false); });
+  chkAuto.addEventListener("change", () => {
+    autoplay = chkAuto.checked;
+    if (autoplay) {
+      const nextIdx = (stepIdx + 1) % STATES.length;
+      stepTimer = setTimeout(() => goTo(nextIdx, true), DWELL[stepIdx] + (nextIdx === 0 ? 400 : 0));
+    } else {
+      clearTimeout(stepTimer);
+    }
+  });
+
+  initKeys();
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (still) {
-    slots[2].v = selA.textContent; slots[5].v = selB.textContent;
-    out.textContent = slots[2].v + ", arriving " + slots[5].v;
-    drawKeys(3);
-    say.innerHTML = `<kbd>${k().store}3</kbd> saves to slot 3 · <kbd>${k().paste}3</kbd> pastes it.`;
+    autoplay = false;
+    stepIdx = 6;
+    applySnapshot(STATES[6]);
+    updateWalk();
+    if (chkAuto) chkAuto.checked = false;
   } else {
-    let i = 0;
-    steps[0]();
-    setInterval(() => { i = (i + 1) % steps.length; steps[i](); }, 1900);
+    goTo(0, true);
   }
 
   const setOS = v => {
