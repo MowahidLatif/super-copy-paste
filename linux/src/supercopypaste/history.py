@@ -88,4 +88,8 @@ class HistoryStore:
             return
         payload = {"version": 1,
                    "slots": {str(i): [asdict(e) for e in items] for i, items in enumerate(self._items) if items}}
-        paths.write_private_file(self.path, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+        try:
+            paths.write_private_file(self.path, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+        except OSError as e:
+            import sys
+            print(f"[scp-history] disk write failed (in-memory state preserved): {e!r}", file=sys.stderr)

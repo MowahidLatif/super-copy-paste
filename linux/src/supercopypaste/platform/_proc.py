@@ -28,8 +28,11 @@ def out(cmd: list[str], timeout: float = TIMEOUT) -> tuple[int, bytes]:
 def feed(cmd: list[str], data: bytes, timeout: float = TIMEOUT) -> int:
     # stdout/stderr MUST be DEVNULL: xclip / wl-copy fork a child that keeps serving
     # the selection, and an inherited pipe would make us wait for it forever.
-    r = subprocess.run(cmd, input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout)
-    return r.returncode
+    try:
+        r = subprocess.run(cmd, input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout)
+        return r.returncode
+    except subprocess.TimeoutExpired:
+        return 124
 
 
 def run(cmd: list[str], timeout: float = TIMEOUT) -> tuple[int, str]:

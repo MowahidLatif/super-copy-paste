@@ -43,6 +43,7 @@ class Engine:
         self.history = history or HistoryStore(persist=False, enabled=False)
         self._sleep = sleep
         self._lock = threading.Lock()  # one store/paste at a time, never interleaved
+        self._side_events: list[Event] = []  # side-effect events queued inside lock, flushed after
 
     # ------------------------------------------------------------------ store
     def store(self, slot: int, trigger: str = "hotkey", held_mods: frozenset = frozenset()) -> Event:
@@ -58,7 +59,8 @@ class Engine:
                 result = self._store_selection(slot, base, settings, held_mods)
             else:
                 result = self._store_from_clipboard(slot, base, captured="clipboard")
-        # Emit OUTSIDE the lock so slow subscribers (disk logger) don't block the next operation.
+        # Emit side-effect events first, then main result — both outside the lock.
+        self._flush_side()
         return self.bus.emit(result)
 
     def _store_from_clipboard(self, slot: int, base: dict, captured: str) -> Event:
@@ -73,8 +75,9 @@ class Engine:
         try:
             snap = clip.snapshot()
             token = clip.current_token()
-        except Exception:
-            # Can't protect the user's clipboard, so don't touch it: plain store instead.
+        except Exception as e:
+            self._side_events.append(Event(ev.INFO,
+                message=f"store: snapshot failed, fell back to clipboard: {e!r}", **base))
             return self._store_from_clipboard(slot, base, captured="clipboard")
 
         pre = self.backend.min_pre_paste_delay_ms
@@ -82,7 +85,9 @@ class Engine:
             self._sleep(pre / 1000)
         try:
             self.backend.injector.send(settings.copy_keys, held_mods)
-        except Exception:
+        except Exception as e:
+            self._side_events.append(Event(ev.INFO,
+                message=f"store: copy key inject failed, fell back to clipboard: {e!r}", **base))
             return self._store_from_clipboard(slot, base, captured="clipboard")
 
         # Wait for the app to put the selection on the clipboard.
@@ -94,7 +99,9 @@ class Engine:
                 copied = True
                 break
         if not copied:
-            # Nothing selected (or the app ignored the copy): keep the old behaviour.
+            self._side_events.append(Event(ev.INFO,
+                message=f"store: clipboard unchanged after {settings.copy_timeout_ms}ms; fell back to clipboard",
+                **base))
             return self._store_from_clipboard(slot, base, captured="clipboard")
 
         self._sleep(_COPY_SETTLE_S)  # some apps write the clipboard in several steps
@@ -108,7 +115,7 @@ class Engine:
         try:
             clip.restore(snap)
         except Exception as e:
-            self._error(ev.E_RESTORE_FAILED, str(e), **base)  # side-effect only; keep going
+            self._side_events.append(self._mk_error(ev.E_RESTORE_FAILED, str(e), **base))
         if err is not None:
             return self._mk_error(ev.E_CLIPBOARD_UNAVAILABLE, str(err), **base)
         if not text:
@@ -141,6 +148,7 @@ class Engine:
                 result = self._mk_error(ev.E_CLIPBOARD_EMPTY, "nothing to assign", **base)
             else:
                 result = self._commit(slot, text, origin, base)
+        self._flush_side()
         return self.bus.emit(result)
 
     def clear(self, slot: int | None, trigger: str = "ui") -> Event:
@@ -148,6 +156,7 @@ class Engine:
             self.slots.clear(slot)
             what = "all slots" if slot is None else f"slot {slot}"
             result = Event(ev.INFO, slotIndex=slot, trigger=trigger, message=f"cleared {what}")
+        self._flush_side()
         return self.bus.emit(result)
 
     def copy_to_clipboard(self, text: str) -> None:
@@ -173,7 +182,8 @@ class Engine:
                 result = self._mk_error(ev.E_SECURE_INPUT, "a password field has Secure Input enabled", **base)
             else:
                 result = self._paste_core(slot, trigger, held_mods, t0, stored, app, base)
-        # Emit OUTSIDE the lock so slow subscribers (disk logger) don't block the next operation.
+        # Emit side-effect events first, then main result — both outside the lock.
+        self._flush_side()
         return self.bus.emit(result)
 
     def _paste_core(self, slot, trigger, held_mods, t0, stored, app, base) -> Event:
@@ -193,42 +203,49 @@ class Engine:
             self._restore(snap, None, base)
             return self._mk_error(ev.E_CLIPBOARD_UNAVAILABLE, f"write failed: {e}", **base)
 
-        # 3. synthesize the native paste keystroke
-        pre = max(settings.pre_paste_delay_ms, self.backend.min_pre_paste_delay_ms)
-        if pre:
-            self._sleep(pre / 1000)
+        # 3–4. inject and restore — finally guarantees restore even on unexpected exceptions
         try:
-            self.backend.injector.send(settings.paste_keys, held_mods)
-        except Exception as e:  # InjectionError or anything unexpected
-            self._restore(snap, None, base)
-            code = ev.E_PERMISSION if "permission" in str(e).lower() else ev.E_PASTE_FAILED
-            return self._mk_error(code, str(e) if isinstance(e, InjectionError) else repr(e), **base)
-        latency_ms = (time.perf_counter() - t0) * 1000
-
-        # 4. give the target app time to read the clipboard, then restore
-        self._sleep(settings.restore_delay_ms / 1000)
-        self._restore(snap, token, base)
-
-        return Event(ev.PASTE, durationMs=latency_ms, **base).attach_content(stored.text, self.cfg.show_previews)
+            pre = max(settings.pre_paste_delay_ms, self.backend.min_pre_paste_delay_ms)
+            if pre:
+                self._sleep(pre / 1000)
+            try:
+                self.backend.injector.send(settings.paste_keys, held_mods)
+            except Exception as e:  # InjectionError or anything unexpected
+                code = ev.E_PERMISSION if "permission" in str(e).lower() else ev.E_PASTE_FAILED
+                return self._mk_error(code, str(e) if isinstance(e, InjectionError) else repr(e), **base)
+            latency_ms = (time.perf_counter() - t0) * 1000
+            self._sleep(settings.restore_delay_ms / 1000)
+            return Event(ev.PASTE, durationMs=latency_ms, **base).attach_content(stored.text, self.cfg.show_previews)
+        finally:
+            self._restore(snap, token, base)
 
     def _restore(self, snap, token, base: dict) -> None:
         clip = self.backend.clipboard
         try:
-            if token is not None and clip.changed_since(token):
-                # The user (or an app) copied something new in the meantime: keep that.
-                self._error(ev.E_RESTORE_SKIPPED, "clipboard changed during paste; left it alone", **base)
-                return
+            changed = token is not None and clip.changed_since(token)
+        except Exception:
+            changed = False  # can't tell; assume unchanged, restore conservatively
+        if changed:
+            self._side_events.append(
+                self._mk_error(ev.E_RESTORE_SKIPPED, "clipboard changed during paste; left it alone", **base))
+            return
+        try:
             clip.restore(snap)
         except Exception as e:
-            self._error(ev.E_RESTORE_FAILED, str(e), **base)
+            self._side_events.append(self._mk_error(ev.E_RESTORE_FAILED, str(e), **base))
+
+    def _flush_side(self) -> None:
+        """Emit queued side-effect events outside Engine._lock (called after lock release)."""
+        for e in self._side_events:
+            self.bus.emit(e)
+        self._side_events.clear()
 
     def _mk_error(self, code: str, detail: str | None = None, **fields) -> Event:
         """Build an error Event without emitting (use inside _lock; caller emits after)."""
         return Event(ev.ERROR, status="fail", errorCode=code, errorDetail=detail, **fields)
 
     def _error(self, code: str, detail: str | None = None, **fields) -> Event:
-        """Build and immediately emit an error Event (use for side-effect errors inside _lock,
-        or for calls outside _lock such as from SlotCoordinator)."""
+        """Build and immediately emit an error Event (for calls outside _lock, e.g. SlotCoordinator)."""
         return self.bus.emit(self._mk_error(code, detail, **fields))
 
     def info(self, message: str) -> Event:

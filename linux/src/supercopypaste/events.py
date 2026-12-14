@@ -128,11 +128,14 @@ class JsonlFileLogger:
             try:
                 if self.path.exists() and self.path.stat().st_size > self.max_bytes:
                     os.replace(self.path, self.path.with_suffix(".jsonl.1"))
-            except OSError:
-                pass
-            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-            with os.fdopen(fd, "a", encoding="utf-8") as fh:
-                fh.write(line)
+            except OSError as e:
+                print(f"[scp-log] rotation failed, continuing with same file: {e!r}", file=sys.stderr)
+            try:
+                fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                with os.fdopen(fd, "a", encoding="utf-8") as fh:
+                    fh.write(line)
+            except OSError as e:
+                print(f"[scp-log] event write failed (event lost): {e!r}", file=sys.stderr)
 
 
 # ------------------------------------------------------------- console view ---

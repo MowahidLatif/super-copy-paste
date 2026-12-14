@@ -17,6 +17,11 @@ class FakeClipboard:
         self.items: dict[str, bytes] = {}  # mime -> data
         self.seq = 0
         self.writes: list[str] = []
+        # Set to an Exception instance to make the corresponding method raise.
+        self.raise_on_snapshot: Exception | None = None
+        self.raise_on_write: Exception | None = None
+        self.raise_on_restore: Exception | None = None
+        self.raise_on_changed_since: Exception | None = None
 
     # helpers for tests
     def user_copies(self, text: str | None = None, **other: bytes) -> None:
@@ -34,19 +39,27 @@ class FakeClipboard:
         return bool(self.items)
 
     def snapshot(self) -> Any:
+        if self.raise_on_snapshot:
+            raise self.raise_on_snapshot
         return dict(self.items)
 
     def restore(self, snap: Any) -> None:
+        if self.raise_on_restore:
+            raise self.raise_on_restore
         self.items = dict(snap)
         self.seq += 1
 
     def write_text(self, text: str) -> Any:
+        if self.raise_on_write:
+            raise self.raise_on_write
         self.items = {"text/plain": text.encode()}
         self.seq += 1
         self.writes.append(text)
         return self.seq
 
     def changed_since(self, token: Any) -> bool:
+        if self.raise_on_changed_since:
+            raise self.raise_on_changed_since
         return self.seq != token
 
     def current_token(self) -> Any:
@@ -58,6 +71,7 @@ class FakeInjector:
         self.clipboard = clipboard
         self.pasted: list[tuple[str, str | None]] = []  # (combo, text that was on clipboard)
         self.copies: list[str] = []  # copy combos we were asked to send
+        self.held_mods_sent: list[frozenset] = []  # held_mods recorded per send() call
         # What the focused app has selected. A copy keystroke puts it on the clipboard;
         # None = nothing selected, so a copy changes nothing (like real apps).
         self.selection: str | bytes | None = None
@@ -67,6 +81,7 @@ class FakeInjector:
     def send(self, combo: KeyCombo, held_mods: frozenset[str]) -> None:
         if self.fail:
             raise InjectionError("simulated failure")
+        self.held_mods_sent.append(held_mods)
         if combo.key == "c":
             self.copies.append(str(combo))
             if isinstance(self.selection, str):

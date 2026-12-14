@@ -52,7 +52,9 @@ class WlClipboard:
 
     def restore(self, snap: Any) -> None:
         if snap is None:
-            _proc.run([self.copy, "--clear"])
+            rc, err = _proc.run([self.copy, "--clear"])
+            if rc != 0:
+                raise ClipboardUnavailable(f"wl-copy --clear failed: {err}")
             return
         target, data = snap
         if _proc.feed([self.copy, "--type", target], data) != 0:

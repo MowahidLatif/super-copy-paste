@@ -71,7 +71,8 @@ class XclipClipboard:
 
     def restore(self, snap: Any) -> None:
         if snap is None:
-            _proc.feed(self._cmd("-i"), b"")  # X11 has no "empty"; an empty string is closest
+            if _proc.feed(self._cmd("-i"), b"") != 0:
+                raise ClipboardUnavailable("xclip failed to clear clipboard")
             return
         target, data = snap
         if _proc.feed(self._cmd("-t", target, "-i"), data) != 0:

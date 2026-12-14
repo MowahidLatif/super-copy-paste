@@ -144,10 +144,17 @@ class MacInjector:
             # Previously used kCGEventSourceStateCombinedSessionState which could
             # allow a held Ctrl to bleed into the synthesized ⌘V (arriving as ⌃⌘V).
             src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStatePrivate)
-            for down in (True, False):
-                e = Quartz.CGEventCreateKeyboardEvent(src, kc, down)
-                Quartz.CGEventSetFlags(e, flags)  # replaces, not merges
-                Quartz.CGEventPost(Quartz.kCGSessionEventTap, e)
+            # Create both events before sending either so key-up is guaranteed even
+            # if something raises after key-down (stuck-key prevention).
+            e_dn = Quartz.CGEventCreateKeyboardEvent(src, kc, True)
+            Quartz.CGEventSetFlags(e_dn, flags)  # replaces, not merges
+            e_up = Quartz.CGEventCreateKeyboardEvent(src, kc, False)
+            Quartz.CGEventSetFlags(e_up, flags)
+            Quartz.CGEventPost(Quartz.kCGSessionEventTap, e_dn)
+            try:
+                pass  # reserved: future work between key-down and key-up goes here
+            finally:
+                Quartz.CGEventPost(Quartz.kCGSessionEventTap, e_up)
 
 
 class MacAppInfo:

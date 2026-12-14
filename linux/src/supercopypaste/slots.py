@@ -99,7 +99,11 @@ class SlotStore:
             "version": SCHEMA_VERSION,
             "slots": {str(i): asdict(s) for i, s in enumerate(self._slots) if s is not None},
         }
-        paths.write_private_file(self.path, json.dumps(payload, ensure_ascii=False, indent=1).encode("utf-8"))
+        try:
+            paths.write_private_file(self.path, json.dumps(payload, ensure_ascii=False, indent=1).encode("utf-8"))
+        except OSError as e:
+            import sys
+            print(f"[scp-slots] disk write failed (in-memory state preserved): {e!r}", file=sys.stderr)
 
     def reload(self) -> None:
         with self._lock:

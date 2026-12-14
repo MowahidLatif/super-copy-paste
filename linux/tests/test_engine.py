@@ -118,9 +118,11 @@ def test_privacy_no_content_in_events_or_log(rig):
         assert e.contentPreview is None
     text = log.path.read_text()
     assert "TOP-SECRET" not in text
-    rec = json.loads(text.splitlines()[0])
-    assert rec["eventType"] == "STORE" and rec["contentLength"] == 16 and len(rec["contentHash"]) == 10
-    assert rec["sourceApp"] == "fake.app"
+    records = [json.loads(line) for line in text.splitlines() if line]
+    store_rec = next((r for r in records if r["eventType"] == "STORE"), None)
+    assert store_rec is not None, "STORE record not found in log"
+    assert store_rec["contentLength"] == 16 and len(store_rec["contentHash"]) == 10
+    assert store_rec["sourceApp"] == "fake.app"
 
 
 def test_previews_when_enabled(tmp_path):
