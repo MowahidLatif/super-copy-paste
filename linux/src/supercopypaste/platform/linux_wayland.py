@@ -20,6 +20,7 @@ from .base import Backend, BackendUnavailable, ClipboardUnavailable, InjectionEr
 
 HINT = "sudo apt install wl-clipboard ydotool   (or wtype on wlroots/KDE)"
 TEXT_TARGETS = ("text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT")
+_MAX_SNAP_BYTES = 50_000_000  # 50 MB; snapshots are held in memory per paste operation
 
 
 class WlClipboard:
@@ -48,6 +49,8 @@ class WlClipboard:
         rc, data = _proc.out([self.paste, "--no-newline", "--type", target])
         if rc != 0:
             raise ClipboardUnavailable(f"could not read clipboard type {target}")
+        if len(data) > _MAX_SNAP_BYTES:
+            raise ClipboardUnavailable(f"clipboard payload {len(data) // 1_000_000} MB exceeds limit")
         return (target, data)
 
     def restore(self, snap: Any) -> None:

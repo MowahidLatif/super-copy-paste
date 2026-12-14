@@ -420,4 +420,8 @@ def load_config(path: Path | None = None, create: bool = True) -> Config:
             paths.write_private_file(path, default_config_text().encode("utf-8"))
         else:
             return parse_config(default_config_text())
-    return parse_config(path.read_text(encoding="utf-8"))
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        raise ConfigError(f"config file is not UTF-8 text: {e}") from e
+    return parse_config(text)

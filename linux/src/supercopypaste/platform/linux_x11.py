@@ -20,6 +20,7 @@ from .base import Backend, BackendUnavailable, ClipboardUnavailable, HotkeyError
 
 APT_HINT = "sudo apt install xclip xdotool   (Fedora: sudo dnf install xclip xdotool)"
 TEXT_TARGETS = ("UTF8_STRING", "text/plain;charset=utf-8", "STRING", "TEXT", "text/plain")
+_MAX_SNAP_BYTES = 50_000_000  # 50 MB; snapshots are held in memory per paste operation
 
 
 class XclipClipboard:
@@ -41,7 +42,7 @@ class XclipClipboard:
         rc, data = _proc.out(self._cmd("-o", "-t", "TARGETS"))
         if rc != 0:
             return []
-        return [t for t in data.decode(errors="replace").split() if t]
+        return [t for t in data.decode(errors="replace").split()[:200] if t]
 
     def read_text(self) -> str | None:
         targets = self._targets()
@@ -67,6 +68,8 @@ class XclipClipboard:
         rc, data = _proc.out(self._cmd("-o", "-t", target))
         if rc != 0:
             raise ClipboardUnavailable(f"could not read clipboard target {target}")
+        if len(data) > _MAX_SNAP_BYTES:
+            raise ClipboardUnavailable(f"clipboard payload {len(data) // 1_000_000} MB exceeds limit")
         return (target, data)
 
     def restore(self, snap: Any) -> None:

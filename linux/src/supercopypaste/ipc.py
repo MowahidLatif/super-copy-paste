@@ -68,7 +68,7 @@ def request(cmd: str, timeout_hint: float = 5.0, **params) -> dict:
 
 def daemon_running() -> bool:
     try:
-        return bool(request("ping").get("ok"))
+        return bool(request("ping", timeout_hint=0.5).get("ok"))
     except Exception:
         return False
 
@@ -82,9 +82,15 @@ class IPCServer:
         if FAMILY == "AF_UNIX":
             paths.ensure_private_dir(paths.data_dir())
             if os.path.exists(addr):
-                os.unlink(addr)  # stale socket from a crashed run (we checked nobody answers)
+                try:
+                    os.unlink(addr)  # stale socket from a crashed run (we checked nobody answers)
+                except FileNotFoundError:
+                    pass  # another instance removed it in the same instant
         key = _load_key(create=True)
-        self._listener = Listener(addr, family=FAMILY, authkey=key)
+        try:
+            self._listener = Listener(addr, family=FAMILY, authkey=key)
+        except OSError as e:
+            raise AlreadyRunning(f"failed to bind IPC socket (another instance starting?): {e}") from e
         if FAMILY == "AF_UNIX":
             os.chmod(addr, 0o600)
         self._closed = threading.Event()
@@ -104,6 +110,8 @@ class IPCServer:
             except OSError:
                 if self._closed.is_set():
                     return
+                import time as _time
+                _time.sleep(0.05)
                 continue
             if not self._sem.acquire(blocking=False):
                 # All handler slots busy; reject immediately so the client gets a fast error.

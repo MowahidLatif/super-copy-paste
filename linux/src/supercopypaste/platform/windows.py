@@ -178,8 +178,11 @@ class WinClipboard:
                 if not _set(fmt, data):
                     failed.append(fmt)
             _mark_private()  # the original is already in Win+V history; don't duplicate it
-        if failed and len(failed) == len(snap or []):
-            raise ClipboardUnavailable(f"could not restore any clipboard formats {failed}")
+        if failed:
+            total = len(snap or [])
+            raise ClipboardUnavailable(
+                f"clipboard restore incomplete: {len(failed)}/{total} formats failed {failed}"
+            )
 
     def write_text(self, text: str) -> Any:
         with _clipboard():
