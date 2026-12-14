@@ -70,6 +70,8 @@ class HistoryStore:
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
+            if self.path.exists():
+                self.path.replace(self.path.with_suffix(".corrupt.json"))
             return
         for key, entries in (raw.get("slots") or {}).items():
             try:

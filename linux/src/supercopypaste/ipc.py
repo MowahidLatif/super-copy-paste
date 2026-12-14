@@ -17,6 +17,7 @@ from typing import Callable
 from . import paths
 
 FAMILY = "AF_PIPE" if sys.platform == "win32" else "AF_UNIX"
+MAX_MSG = 1 << 20  # 1 MiB — slots hold text, not blobs
 
 
 class DaemonNotRunning(RuntimeError):
@@ -52,7 +53,7 @@ def request(cmd: str, timeout_hint: float = 5.0, **params) -> dict:
         conn.send_bytes(json.dumps({"cmd": cmd, **params}).encode())
         if not conn.poll(timeout_hint + 10):
             raise TimeoutError(f"daemon did not answer {cmd!r}")
-        return json.loads(conn.recv_bytes().decode())
+        return json.loads(conn.recv_bytes(MAX_MSG).decode())
 
 
 def daemon_running() -> bool:
@@ -98,8 +99,10 @@ class IPCServer:
     def _handle(self, conn) -> None:
         with conn:
             try:
-                req = json.loads(conn.recv_bytes().decode())
+                req = json.loads(conn.recv_bytes(MAX_MSG).decode())
                 resp = self.handler(req)
+            except (OSError, json.JSONDecodeError) as e:
+                resp = {"ok": False, "error": repr(e)}
             except Exception as e:
                 resp = {"ok": False, "error": repr(e)}
             try:

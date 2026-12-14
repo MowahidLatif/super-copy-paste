@@ -89,6 +89,9 @@ def _build(cfg: Config, console: bool, backend_name: str | None = None):
 
 def cmd_run(args) -> int:
     cfg = _load_cfg()
+    if cfg.show_previews:
+        print("WARNING: privacy.show_previews=true — clipboard content will appear in logs",
+              file=sys.stderr)
     backend, bus, slots, engine = _build(cfg, console=args.console, backend_name=args.backend)
     ring = EventRing()
     bus.subscribe(ring)
