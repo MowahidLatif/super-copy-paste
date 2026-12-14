@@ -27,6 +27,12 @@ def _safe(fn: Callable, default=None):
         return default
 
 
+# Some apps (e.g. macOS apps using lazy clipboard population) signal ownership before
+# the data is fully written.  A short settle wait after detecting the clipboard change
+# avoids reading incomplete content.  Can be tuned with per-app config in the future.
+_COPY_SETTLE_S: float = 0.02   # was 0.03 (30 ms) hardcoded
+
+
 class Engine:
     def __init__(self, cfg: Config, backend: Backend, slots: SlotStore, bus: EventBus,
                  sleep: Callable[[float], None] = time.sleep, history: HistoryStore | None = None):
@@ -49,14 +55,17 @@ class Engine:
             settings = self.cfg.store_for_app(app)
             # From the CLI the focused window is the terminal itself, so never copy there.
             if settings.mode == "copy_selection" and trigger == "hotkey":
-                return self._store_selection(slot, base, settings, held_mods)
-            return self._store_from_clipboard(slot, base, captured="clipboard")
+                result = self._store_selection(slot, base, settings, held_mods)
+            else:
+                result = self._store_from_clipboard(slot, base, captured="clipboard")
+        # Emit OUTSIDE the lock so slow subscribers (disk logger) don't block the next operation.
+        return self.bus.emit(result)
 
     def _store_from_clipboard(self, slot: int, base: dict, captured: str) -> Event:
         try:
             text = self.backend.clipboard.read_text()
         except Exception as e:
-            return self._error(ev.E_CLIPBOARD_UNAVAILABLE, str(e), **base)
+            return self._mk_error(ev.E_CLIPBOARD_UNAVAILABLE, str(e), **base)
         return self._save(slot, text, base, captured)
 
     def _store_selection(self, slot: int, base: dict, settings, held_mods: frozenset) -> Event:
@@ -88,7 +97,7 @@ class Engine:
             # Nothing selected (or the app ignored the copy): keep the old behaviour.
             return self._store_from_clipboard(slot, base, captured="clipboard")
 
-        self._sleep(0.03)  # some apps write the clipboard in several steps
+        self._sleep(_COPY_SETTLE_S)  # some apps write the clipboard in several steps
         try:
             text = clip.read_text()
         except Exception as e:
@@ -99,9 +108,9 @@ class Engine:
         try:
             clip.restore(snap)
         except Exception as e:
-            self._error(ev.E_RESTORE_FAILED, str(e), **base)
+            self._error(ev.E_RESTORE_FAILED, str(e), **base)  # side-effect only; keep going
         if err is not None:
-            return self._error(ev.E_CLIPBOARD_UNAVAILABLE, str(err), **base)
+            return self._mk_error(ev.E_CLIPBOARD_UNAVAILABLE, str(err), **base)
         if not text:
             # The app "copied" something without text (an image, an empty web-view selection,
             # app-private data). v1 slots are text-only, so behave like "nothing selected".
@@ -113,14 +122,14 @@ class Engine:
             has_any = _safe(self.backend.clipboard.has_content, False)
             code = ev.E_CLIPBOARD_NOT_TEXT if (text is None and has_any) else ev.E_CLIPBOARD_EMPTY
             detail = "only text is supported in v1" if code == ev.E_CLIPBOARD_NOT_TEXT else None
-            return self._error(code, detail, **base)
+            return self._mk_error(code, detail, **base)
         return self._commit(slot, text, captured, base)
 
     def _commit(self, slot: int, text: str, origin: str, base: dict) -> Event:
         self.slots.set(slot, text, source_app=base.get("sourceApp"), origin=origin)
         self.history.add(slot, text, origin=origin, source_app=base.get("sourceApp"))
-        e = Event(ev.STORE, captured=origin, **base).attach_content(text, self.cfg.show_previews)
-        return self.bus.emit(e)
+        # Return unemitted — caller (store/assign) emits outside the Engine lock.
+        return Event(ev.STORE, captured=origin, **base).attach_content(text, self.cfg.show_previews)
 
     # ------------------------------------------------- assign / clear (UI, CLI)
     def assign(self, slot: int, text: str, trigger: str = "ui", origin: str = "assigned") -> Event:
@@ -129,14 +138,17 @@ class Engine:
         with self._lock:
             base = dict(slotIndex=slot, trigger=trigger)
             if not text:
-                return self._error(ev.E_CLIPBOARD_EMPTY, "nothing to assign", **base)
-            return self._commit(slot, text, origin, base)
+                result = self._mk_error(ev.E_CLIPBOARD_EMPTY, "nothing to assign", **base)
+            else:
+                result = self._commit(slot, text, origin, base)
+        return self.bus.emit(result)
 
     def clear(self, slot: int | None, trigger: str = "ui") -> Event:
         with self._lock:
             self.slots.clear(slot)
             what = "all slots" if slot is None else f"slot {slot}"
-            return self.bus.emit(Event(ev.INFO, slotIndex=slot, trigger=trigger, message=f"cleared {what}"))
+            result = Event(ev.INFO, slotIndex=slot, trigger=trigger, message=f"cleared {what}")
+        return self.bus.emit(result)
 
     def copy_to_clipboard(self, text: str) -> None:
         """The panel's Copy button. Holds the engine lock so it can't land in the middle
@@ -156,44 +168,48 @@ class Engine:
             app = _safe(self.backend.appinfo.frontmost)
             base = dict(slotIndex=slot, targetApp=app, trigger=trigger)
             if stored is None:
-                return self._error(ev.E_SLOT_EMPTY, None, **base)
-            if self.cfg.block_secure_input and _safe(self.backend.appinfo.secure_input_active, False):
-                return self._error(ev.E_SECURE_INPUT, "a password field has Secure Input enabled", **base)
+                result = self._mk_error(ev.E_SLOT_EMPTY, None, **base)
+            elif self.cfg.block_secure_input and _safe(self.backend.appinfo.secure_input_active, False):
+                result = self._mk_error(ev.E_SECURE_INPUT, "a password field has Secure Input enabled", **base)
+            else:
+                result = self._paste_core(slot, trigger, held_mods, t0, stored, app, base)
+        # Emit OUTSIDE the lock so slow subscribers (disk logger) don't block the next operation.
+        return self.bus.emit(result)
 
-            settings = self.cfg.for_app(app)
-            clip = self.backend.clipboard
+    def _paste_core(self, slot, trigger, held_mods, t0, stored, app, base) -> Event:
+        settings = self.cfg.for_app(app)
+        clip = self.backend.clipboard
 
-            # 1. snapshot the user's clipboard. If we can't, we must not touch it.
-            try:
-                snap = clip.snapshot()
-            except Exception as e:
-                return self._error(ev.E_CLIPBOARD_UNAVAILABLE, f"snapshot failed: {e}", **base)
+        # 1. snapshot the user's clipboard. If we can't, we must not touch it.
+        try:
+            snap = clip.snapshot()
+        except Exception as e:
+            return self._mk_error(ev.E_CLIPBOARD_UNAVAILABLE, f"snapshot failed: {e}", **base)
 
-            # 2. swap in the slot content
-            try:
-                token = clip.write_text(stored.text)
-            except Exception as e:
-                self._restore(snap, None, base)
-                return self._error(ev.E_CLIPBOARD_UNAVAILABLE, f"write failed: {e}", **base)
+        # 2. swap in the slot content
+        try:
+            token = clip.write_text(stored.text)
+        except Exception as e:
+            self._restore(snap, None, base)
+            return self._mk_error(ev.E_CLIPBOARD_UNAVAILABLE, f"write failed: {e}", **base)
 
-            # 3. synthesize the native paste keystroke
-            pre = max(settings.pre_paste_delay_ms, self.backend.min_pre_paste_delay_ms)
-            if pre:
-                self._sleep(pre / 1000)
-            try:
-                self.backend.injector.send(settings.paste_keys, held_mods)
-            except Exception as e:  # InjectionError or anything unexpected
-                self._restore(snap, None, base)
-                code = ev.E_PERMISSION if "permission" in str(e).lower() else ev.E_PASTE_FAILED
-                return self._error(code, str(e) if isinstance(e, InjectionError) else repr(e), **base)
-            latency_ms = (time.perf_counter() - t0) * 1000
+        # 3. synthesize the native paste keystroke
+        pre = max(settings.pre_paste_delay_ms, self.backend.min_pre_paste_delay_ms)
+        if pre:
+            self._sleep(pre / 1000)
+        try:
+            self.backend.injector.send(settings.paste_keys, held_mods)
+        except Exception as e:  # InjectionError or anything unexpected
+            self._restore(snap, None, base)
+            code = ev.E_PERMISSION if "permission" in str(e).lower() else ev.E_PASTE_FAILED
+            return self._mk_error(code, str(e) if isinstance(e, InjectionError) else repr(e), **base)
+        latency_ms = (time.perf_counter() - t0) * 1000
 
-            # 4. give the target app time to read the clipboard, then restore
-            self._sleep(settings.restore_delay_ms / 1000)
-            self._restore(snap, token, base)
+        # 4. give the target app time to read the clipboard, then restore
+        self._sleep(settings.restore_delay_ms / 1000)
+        self._restore(snap, token, base)
 
-            e = Event(ev.PASTE, durationMs=latency_ms, **base).attach_content(stored.text, self.cfg.show_previews)
-            return self.bus.emit(e)
+        return Event(ev.PASTE, durationMs=latency_ms, **base).attach_content(stored.text, self.cfg.show_previews)
 
     def _restore(self, snap, token, base: dict) -> None:
         clip = self.backend.clipboard
@@ -206,8 +222,14 @@ class Engine:
         except Exception as e:
             self._error(ev.E_RESTORE_FAILED, str(e), **base)
 
-    def _error(self, code: str, detail: str | None, **fields) -> Event:
-        return self.bus.emit(Event(ev.ERROR, status="fail", errorCode=code, errorDetail=detail, **fields))
+    def _mk_error(self, code: str, detail: str | None = None, **fields) -> Event:
+        """Build an error Event without emitting (use inside _lock; caller emits after)."""
+        return Event(ev.ERROR, status="fail", errorCode=code, errorDetail=detail, **fields)
+
+    def _error(self, code: str, detail: str | None = None, **fields) -> Event:
+        """Build and immediately emit an error Event (use for side-effect errors inside _lock,
+        or for calls outside _lock such as from SlotCoordinator)."""
+        return self.bus.emit(self._mk_error(code, detail, **fields))
 
     def info(self, message: str) -> Event:
         return self.bus.emit(Event(ev.INFO, message=message))
@@ -306,7 +328,7 @@ class SlotCoordinator:
         while True:
             with self._cv:
                 while not self._pending and not self._closed:
-                    self._cv.wait()
+                    self._cv.wait(1.0)  # wake periodically so expired jobs don't linger
                 if self._closed and not self._pending:
                     return
                 job = self._pending.popleft()

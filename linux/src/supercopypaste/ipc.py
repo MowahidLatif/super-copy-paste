@@ -19,6 +19,8 @@ from . import paths
 FAMILY = "AF_PIPE" if sys.platform == "win32" else "AF_UNIX"
 MAX_MSG = 1 << 20  # 1 MiB — slots hold text, not blobs
 
+_MAX_HANDLER_THREADS = 16  # cap concurrent IPC handler threads
+
 
 class DaemonNotRunning(RuntimeError):
     pass
@@ -28,14 +30,22 @@ class AlreadyRunning(RuntimeError):
     pass
 
 
+_key_cache: bytes | None = None  # cached after first successful read
+
+
 def _load_key(create: bool) -> bytes | None:
+    global _key_cache
+    if _key_cache is not None and not create:
+        return _key_cache
     kf = paths.ipc_key_file()
     if kf.exists():
-        return bytes.fromhex(kf.read_text().strip())
+        _key_cache = bytes.fromhex(kf.read_text().strip())
+        return _key_cache
     if not create:
         return None
     key = secrets.token_bytes(32)
     paths.write_private_file(kf, key.hex().encode())
+    _key_cache = key
     return key
 
 
@@ -51,7 +61,7 @@ def request(cmd: str, timeout_hint: float = 5.0, **params) -> dict:
         raise DaemonNotRunning(f"daemon rejected our key: {e}") from e
     with conn:
         conn.send_bytes(json.dumps({"cmd": cmd, **params}).encode())
-        if not conn.poll(timeout_hint + 10):
+        if not conn.poll(timeout_hint + 2.0):
             raise TimeoutError(f"daemon did not answer {cmd!r}")
         return json.loads(conn.recv_bytes(MAX_MSG).decode())
 
@@ -78,6 +88,7 @@ class IPCServer:
         if FAMILY == "AF_UNIX":
             os.chmod(addr, 0o600)
         self._closed = threading.Event()
+        self._sem = threading.BoundedSemaphore(_MAX_HANDLER_THREADS)
         self._thread = threading.Thread(target=self._serve, name="scp-ipc", daemon=True)
 
     def start(self) -> "IPCServer":
@@ -94,21 +105,33 @@ class IPCServer:
                 if self._closed.is_set():
                     return
                 continue
+            if not self._sem.acquire(blocking=False):
+                # All handler slots busy; reject immediately so the client gets a fast error.
+                try:
+                    conn.send_bytes(json.dumps({"ok": False, "error": "server busy"}).encode())
+                except OSError:
+                    pass
+                conn.close()
+                continue
             threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
 
     def _handle(self, conn) -> None:
-        with conn:
-            try:
-                req = json.loads(conn.recv_bytes(MAX_MSG).decode())
-                resp = self.handler(req)
-            except (OSError, json.JSONDecodeError) as e:
-                resp = {"ok": False, "error": repr(e)}
-            except Exception as e:
-                resp = {"ok": False, "error": repr(e)}
-            try:
-                conn.send_bytes(json.dumps(resp).encode())
-            except OSError:
-                pass
+        try:
+            with conn:
+                try:
+                    req = json.loads(conn.recv_bytes(MAX_MSG).decode())
+                    resp = self.handler(req)
+                except (OSError, json.JSONDecodeError) as e:
+                    resp = {"ok": False, "error": repr(e)}
+                except Exception as e:
+                    resp = {"ok": False, "error": repr(e)}
+                try:
+                    conn.send_bytes(json.dumps(resp).encode())
+                except OSError as _send_err:
+                    # client disconnected before we could respond
+                    print(f"[scp-ipc] response send failed: {_send_err!r}", file=sys.stderr)
+        finally:
+            self._sem.release()
 
     def close(self) -> None:
         self._closed.set()

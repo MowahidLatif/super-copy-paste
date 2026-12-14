@@ -25,6 +25,14 @@ TEXT_TARGETS = ("UTF8_STRING", "text/plain;charset=utf-8", "STRING", "TEXT", "te
 class XclipClipboard:
     def __init__(self) -> None:
         self.xclip = _proc.require("xclip", APT_HINT)
+        # Lightweight X11 display for change-detection only (no clipboard data transfer).
+        try:
+            from Xlib import display as _xdisp, Xatom as _Xatom
+            self._disp = _xdisp.Display()
+            self._clipboard_atom = self._disp.intern_atom("CLIPBOARD")
+        except Exception:
+            self._disp = None
+            self._clipboard_atom = None
 
     def _cmd(self, *args: str) -> list[str]:
         return [self.xclip, "-selection", "clipboard", *args]
@@ -74,11 +82,31 @@ class XclipClipboard:
             raise ClipboardUnavailable("xclip failed to write clipboard")
         return text
 
+    def _owner_id(self) -> int | None:
+        """Return the CLIPBOARD selection owner window ID, or None on error.
+        Uses one X11 round-trip (~0 ms) instead of one or two xclip subprocesses."""
+        if self._disp is None:
+            return None
+        try:
+            owner = self._disp.get_selection_owner(self._clipboard_atom)
+            return owner.id if owner else 0
+        except Exception:
+            return None
+
     def changed_since(self, token: Any) -> bool:
+        if isinstance(token, int):
+            # Fast path: compare selection-owner IDs (no subprocess).
+            current = self._owner_id()
+            if current is not None:
+                return current != token
         return self.read_text() != token
 
     def current_token(self) -> Any:
-        # No change counter on X11/Wayland: compare text (also catches "now holds non-text").
+        # Prefer the lightweight owner-ID token; fall back to text comparison when
+        # python-xlib is unavailable (also catches "now holds non-text" reliably).
+        oid = self._owner_id()
+        if oid is not None:
+            return oid
         return self.read_text()
 
 
@@ -176,7 +204,7 @@ class X11Hotkeys:
         last: dict[tuple[str, int], float] = {}
         try:
             while not stop.is_set():
-                r, _, _ = select.select([d.fileno()], [], [], 0.25)
+                r, _, _ = select.select([d.fileno()], [], [], 0.1)
                 while d.pending_events():
                     e = d.next_event()
                     if e.type != X.KeyPress:
