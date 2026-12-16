@@ -20,8 +20,8 @@ edition-specific parts (`macos/Direct/`, `macos/AppStore/`).
 
 | Plan | Price | Includes |
 |---|---|---|
-| Lifetime | $20 one-time (App Store: $19.99) | Desktop app on the editions bought through that channel |
-| Yearly | $10/year (App Store: $9.99) | Same, while subscribed. Later: phone sync + phone apps (see sync.md) |
+| Lifetime | $20 one-time (App Store: $19.99) | All direct editions; up to 5 devices; all future updates included |
+| Yearly | $10/year (App Store: $9.99) | All direct editions; up to 2 devices; updates while subscribed. Later: phone sync (see sync.md) |
 
 - One website license covers all direct editions (macOS Direct, Windows, Linux) up to the
   device limit in licensing.md.

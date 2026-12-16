@@ -37,8 +37,10 @@ Status: **not built yet** in any edition. This is the plan every edition follows
   page). The user doesn't paste anything.
 - **LIC-9** Lemon Squeezy emails the receipt and the license key automatically, as a
   backup (new computer, reinstall). "Enter license key" activates it.
-- **LIC-10** One key works on every direct edition (macOS Direct, Windows, Linux), up to
-  **3 devices**. "Deactivate this computer" frees a seat.
+- **LIC-10** One key works on every direct edition (macOS Direct, Windows, Linux).
+  - Yearly: up to **2 devices** (activations).
+  - Lifetime: up to **5 devices** (activations); all future updates included.
+  "Deactivate this computer" frees a seat.
 - **LIC-11** Validate on launch and every few days; work offline for 14 days after the
   last successful check.
 - **LIC-12** Yearly: when the subscription ends, the key expires and LIC-2 applies again.
